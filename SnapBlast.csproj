@@ -53,6 +53,7 @@
 
 	<ItemGroup>
 		<!-- App Icon -->
+		<MauiIcon Include="Assets\snapblast.svg" />
 		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#E99BB7" />
 
 		<!-- Splash Screen -->
@@ -291,4 +292,15 @@
 	  <Folder Include="SnapBlast.Api\obj\Release\net9.0\staticwebassets\" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<Compile Remove="SnapBlast.Api\**\*" />
+		<EmbeddedResource Remove="SnapBlast.Api\**\*" />
+		<None Remove="SnapBlast.Api\**\*" />
+		<Content Remove="SnapBlast.Api\**\*" />
+		<MauiXaml Remove="SnapBlast.Api\**\*" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <None Remove="Assets\SnapBlast.svg" />
+	</ItemGroup>
 </Project>
