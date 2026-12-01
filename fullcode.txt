@@ -1,6 +1,6 @@
 App.xaml.cs:
 <code>
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace SnapBlast
 {
@@ -9,6 +9,10 @@ namespace SnapBlast
         public App()
         {
             InitializeComponent();
+
+            // The pages use fixed light colours, so ignore the system dark theme
+            // (otherwise default text turns white on light surfaces).
+            UserAppTheme = AppTheme.Light;
         }
 
         protected override Window CreateWindow(IActivationState? activationState)
@@ -17,67 +21,84 @@ namespace SnapBlast
         }
     }
 }
+
+</code>
+
+APPLY-ME.md:
+<code>
+# How to apply (one overlay, everything included)
+
+1. Extract this zip INTO THE MAUI APP PROJECT FOLDER (the one with MauiProgram.cs and MainPage.xaml). Overwrite when asked.
+   Do not extract into the test project.
+2. Not included because I never saw the files: Views/LoginPage.xaml. Add this under your Sign in button:
+       <Button Text="Continue offline" Command="{Binding ContinueOfflineCommand}" IsEnabled="{Binding IsNotBusy}" />
+3. _optional-tests/BlastEngineTests.cs goes in the TEST project (not the app). It needs the linked files described in the chat.
+   The app project must not compile the Tests folder: add to the app .csproj
+       <ItemGroup><Compile Remove="Tests\**" /></ItemGroup>
+   and make sure the app .csproj has no xunit / Microsoft.NET.Test.Sdk references.
+4. Delete bin and obj in the app project, then rebuild.
+
 </code>
 
 AppShell.xaml.cs:
 <code>
-﻿namespace SnapBlast;
+namespace SnapBlast;
 
 public partial class AppShell : Shell
 {
     public AppShell()
     {
         InitializeComponent();
+
+        // Pushed pages (opened with a relative route, so Back returns to the game page).
+        Routing.RegisterRoute("quizlibrary", typeof(Views.QuizLibraryPage));
+        Routing.RegisterRoute("quizeditor", typeof(Views.QuizEditorPage));
     }
 }
+
 </code>
 
 MainPage.xaml.cs:
 <code>
-﻿using SnapBlast.ViewModels;
+using SnapBlast.ViewModels;
 
 namespace SnapBlast;
 
 public partial class MainPage : ContentPage
 {
     private readonly MainViewModel viewModel;
+    private readonly Views.BlastPlayView playView;
 
     public MainPage(MainViewModel viewModel)
     {
         InitializeComponent();
         this.viewModel = viewModel;
         BindingContext = viewModel;
+
+        playView = this.FindByName<Views.BlastPlayView>("PlayView");
+        playView.Engine = viewModel.Engine;
+        playView.PieceDropped += (_, e) => viewModel.TryPlacePiece(e.Piece, e.Row, e.Column);
+        playView.DropRejected += (_, _) => viewModel.StatusMessage = "That piece doesn't fit there. Drop it on empty squares.";
+        playView.PieceInspected += piece => viewModel.FocusPiece(piece);
+
+        viewModel.MoveResolved += result => playView.PlayEffects(result);
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        var playView = this.FindByName<Views.PuzzlePlayView>("PlayView");
-        playView.TileDropped += OnTileDropped;
-        playView.TileDropRejected += OnTileDropRejected;
-        UpdateBoard();
+        playView.Refresh();
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        // Picks up a quiz chosen in "My quizzes" and refreshes the offline state.
+        await viewModel.OnAppearingAsync();
     }
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(MainViewModel.BoardVersion) or nameof(MainViewModel.SelectedTileIndex))
+        if (e.PropertyName == nameof(MainViewModel.BoardVersion))
         {
-            UpdateBoard();
+            playView.Refresh();
         }
-    }
-
-    private void UpdateBoard()
-    {
-        var playView = this.FindByName<Views.PuzzlePlayView>("PlayView");
-        playView.Engine = viewModel.Engine;
-        playView.SelectedTileIndex = viewModel.SelectedTileIndex;
-        playView.Refresh();
-    }
-
-    private void OnTileDropped(object? sender, Views.TileDropEventArgs e)
-    {
-        viewModel.TryPlaceTile(e.Tile, e.Row, e.Column);
-    }
-
-    private void OnTileDropRejected(object? sender, EventArgs e)
-    {
-        viewModel.StatusMessage = "That tile does not perfectly fit there, so it was returned to the tray.";
     }
 }
 
@@ -85,7 +106,7 @@ public partial class MainPage : ContentPage
 
 MauiProgram.cs:
 <code>
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using SnapBlast.Configuration;
 using SnapBlast.Services;
 using SnapBlast.ViewModels;
@@ -116,6 +137,9 @@ namespace SnapBlast
                 return new QuizApiClient(client);
             });
 
+            // Custom quizzes are stored on the device, so they work offline.
+            builder.Services.AddSingleton<LocalQuizStore>();
+
             // Every page that Shell creates from a DataTemplate must be registered,
             // together with its view model, so constructor injection works.
             builder.Services.AddTransient<LoginViewModel>();
@@ -130,6 +154,12 @@ namespace SnapBlast
             builder.Services.AddTransient<MultipleChoiceViewModel>();
             builder.Services.AddTransient<MultipleChoiceGamePage>();
 
+            builder.Services.AddTransient<QuizLibraryViewModel>();
+            builder.Services.AddTransient<QuizLibraryPage>();
+
+            builder.Services.AddTransient<QuizEditorViewModel>();
+            builder.Services.AddTransient<QuizEditorPage>();
+
 #if DEBUG
             builder.Logging.AddDebug();
 #endif
@@ -138,6 +168,7 @@ namespace SnapBlast
         }
     }
 }
+
 </code>
 
 README.md:
@@ -152,15 +183,597 @@ namespace SnapBlast.Configuration;
 public static class ApiSettings
 {
 #if ANDROID
-    // Android emulator: 10.0.2.2 maps to the host machine.
     public const string BaseUrl = "https://10.0.2.2:7280/";
 #elif WINDOWS
-    // Match SnapBlast.Api launch profile port (7280), not MongoDB's 27017.
     public const string BaseUrl = "https://localhost:7280/";
 #else
     public const string BaseUrl = "https://localhost:7280/";
 #endif
 }
+</code>
+
+Game\BlastEngine.cs:
+<code>
+using SnapBlast.Models;
+
+namespace SnapBlast.Game;
+
+/// <summary>
+/// Endless Block Blast with quiz pieces.
+///
+/// Rules:
+///  1. Every wave gives 3 pieces: a question, its answer, and a decoy with the SAME SHAPE as one of them
+///     (a wrong answer for the question, or a wrong question for the answer).
+///  2. Place a question first. Then drop its answer so it touches ONLY that question: both vanish (a match).
+///  3. An answer that touches any other question is a wrong match: it turns into grey junk and costs points.
+///  4. Fill a whole row or column to blast it. Every piece touching that line is removed completely,
+///     so no half pieces are ever left behind.
+///  5. The quiz cycles forever. The game ends when none of the pieces in the tray fit on the board.
+/// </summary>
+public sealed class BlastEngine
+{
+    public const int BoardSize = 8;
+    public const int TraySize = 3;
+
+    private static readonly (int Row, int Column)[] Directions = new (int Row, int Column)[]
+    {
+        (-1, 0), (1, 0), (0, -1), (0, 1)
+    };
+
+    private readonly Random random;
+    private readonly BlastPiece?[,] grid = new BlastPiece?[BoardSize, BoardSize];
+    private readonly List<BlastPiece> boardPieces = [];
+    private readonly BlastPiece?[] tray = new BlastPiece?[TraySize];
+    private readonly Queue<int> deck = new();
+    private readonly HashSet<int> missedPairs = [];
+    private IReadOnlyList<GameBlock> blocks = [];
+    private int nextPieceId;
+
+    public BlastEngine(Random? random = null)
+    {
+        this.random = random ?? new Random();
+    }
+
+    public IReadOnlyList<BlastPiece?> Tray => tray;
+    public IReadOnlyList<BlastPiece> BoardPieces => boardPieces;
+    public IReadOnlyList<GameBlock> Blocks => blocks;
+    public IReadOnlyCollection<int> MissedPairs => missedPairs;
+
+    public int Score { get; private set; }
+    public int Streak { get; private set; }
+    public int BestStreak { get; private set; }
+    public int MatchedPairs { get; private set; }
+    public int WrongMatches { get; private set; }
+    public int LinesCleared { get; private set; }
+    public int Waves { get; private set; }
+    public bool IsGameOver { get; private set; }
+
+    public BlastPiece? GetPieceAt(int row, int column) =>
+        row is >= 0 and < BoardSize && column is >= 0 and < BoardSize ? grid[row, column] : null;
+
+    public bool IsOccupied(int row, int column) => GetPieceAt(row, column) is not null;
+
+    public void StartNewGame(IReadOnlyList<GameBlock> quizBlocks)
+    {
+        if (quizBlocks.Count < 2)
+        {
+            throw new ArgumentException("Block Blast needs at least two quiz pairs.", nameof(quizBlocks));
+        }
+
+        blocks = quizBlocks;
+        Array.Clear(grid);
+        Array.Clear(tray);
+        boardPieces.Clear();
+        deck.Clear();
+        missedPairs.Clear();
+
+        Score = 0;
+        Streak = 0;
+        BestStreak = 0;
+        MatchedPairs = 0;
+        WrongMatches = 0;
+        LinesCleared = 0;
+        Waves = 0;
+        IsGameOver = false;
+
+        GenerateWave();
+        CheckGameOver();
+    }
+
+    // ---------- Placement ----------
+
+    public bool CanPlace(BlastPiece piece, int row, int column)
+    {
+        foreach (var cell in piece.Shape)
+        {
+            var r = row + cell.Row;
+            var c = column + cell.Column;
+            if (r < 0 || r >= BoardSize || c < 0 || c >= BoardSize || grid[r, c] is not null)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public bool HasAnyPlacement(BlastPiece piece)
+    {
+        for (var row = 0; row <= BoardSize - piece.Height; row++)
+        {
+            for (var column = 0; column <= BoardSize - piece.Width; column++)
+            {
+                if (CanPlace(piece, row, column))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Pieces that would be edge-adjacent to this piece if it sat at (row, column). Used for the drag preview.</summary>
+    public List<BlastPiece> GetTouchedPieces(BlastPiece piece, int row, int column)
+    {
+        var touched = new List<BlastPiece>();
+        foreach (var cell in piece.CellsAt(row, column))
+        {
+            foreach (var (dr, dc) in Directions)
+            {
+                var neighbor = GetPieceAt(cell.Row + dr, cell.Column + dc);
+                if (neighbor is not null && !ReferenceEquals(neighbor, piece) && !touched.Contains(neighbor))
+                {
+                    touched.Add(neighbor);
+                }
+            }
+        }
+
+        return touched;
+    }
+
+    /// <summary>Rows and columns that would be complete if the piece sat at (row, column).</summary>
+    public (List<int> Rows, List<int> Columns) PreviewLines(BlastPiece piece, int row, int column)
+    {
+        var added = new HashSet<GridCell>(piece.CellsAt(row, column));
+        bool Filled(int r, int c) => grid[r, c] is not null || added.Contains(new GridCell(r, c));
+
+        var rows = Enumerable.Range(0, BoardSize)
+            .Where(r => Enumerable.Range(0, BoardSize).All(c => Filled(r, c)))
+            .ToList();
+        var columns = Enumerable.Range(0, BoardSize)
+            .Where(c => Enumerable.Range(0, BoardSize).All(r => Filled(r, c)))
+            .ToList();
+        return (rows, columns);
+    }
+
+    public BlastPlaceResult Place(BlastPiece piece, int row, int column)
+    {
+        var slot = Array.IndexOf(tray, piece);
+        if (IsGameOver || slot < 0 || !CanPlace(piece, row, column))
+        {
+            return BlastPlaceResult.Invalid;
+        }
+
+        tray[slot] = null;
+        piece.Row = row;
+        piece.Column = column;
+        piece.IsPlaced = true;
+        foreach (var cell in piece.Cells)
+        {
+            grid[cell.Row, cell.Column] = piece;
+        }
+
+        boardPieces.Add(piece);
+
+        var result = new BlastPlaceResult { Success = true, Placed = piece };
+        var removed = new List<BlastPiece>();
+
+        // 1. Answer check. Only placing an ANSWER can match or fail, so question-last tricks don't work.
+        var linkedQuestions = new List<BlastPiece>();
+        var wrong = false;
+        if (piece.Kind == BlastKind.Answer)
+        {
+            var touchedQuestions = GetTouchedPieces(piece, row, column)
+                .Where(neighbor => neighbor.IsQuestion && !neighbor.IsJunk)
+                .ToList();
+
+            if (touchedQuestions.Count > 0)
+            {
+                if (touchedQuestions.All(question => question.PairIndex == piece.PairIndex))
+                {
+                    linkedQuestions.AddRange(touchedQuestions);
+                }
+                else
+                {
+                    wrong = true;
+                }
+            }
+        }
+
+        if (linkedQuestions.Count > 0)
+        {
+            removed.Add(piece);
+            removed.AddRange(linkedQuestions);
+            result.LinkedPieces.AddRange(removed);
+            MatchedPairs++;
+        }
+        else if (wrong)
+        {
+            piece.IsJunk = true;
+            result.WrongMatch = true;
+            WrongMatches++;
+            missedPairs.Add(piece.PairIndex);
+        }
+
+        // 2. Lines. Checked with the new piece on the board and before anything is removed,
+        //    so a piece that completes a line still counts even if it also matches.
+        var fullRows = Enumerable.Range(0, BoardSize)
+            .Where(r => Enumerable.Range(0, BoardSize).All(c => grid[r, c] is not null))
+            .ToList();
+        var fullColumns = Enumerable.Range(0, BoardSize)
+            .Where(c => Enumerable.Range(0, BoardSize).All(r => grid[r, c] is not null))
+            .ToList();
+
+        var onLines = new HashSet<BlastPiece>();
+        foreach (var r in fullRows)
+        {
+            for (var c = 0; c < BoardSize; c++)
+            {
+                onLines.Add(grid[r, c]!);
+            }
+        }
+
+        foreach (var c in fullColumns)
+        {
+            for (var r = 0; r < BoardSize; r++)
+            {
+                onLines.Add(grid[r, c]!);
+            }
+        }
+
+        // Whole pieces vanish, never slices.
+        foreach (var blasted in onLines)
+        {
+            if (!removed.Contains(blasted))
+            {
+                removed.Add(blasted);
+                result.BlastedPieces.Add(blasted);
+            }
+        }
+
+        foreach (var gone in removed)
+        {
+            foreach (var cell in gone.Cells)
+            {
+                grid[cell.Row, cell.Column] = null;
+            }
+
+            gone.IsPlaced = false;
+            boardPieces.Remove(gone);
+        }
+
+        result.ClearedRows.AddRange(fullRows);
+        result.ClearedColumns.AddRange(fullColumns);
+        var lineCount = fullRows.Count + fullColumns.Count;
+        LinesCleared += lineCount;
+
+        // 3. Scoring.
+        var cleared = linkedQuestions.Count > 0 || lineCount > 0;
+        Streak = cleared ? Streak + 1 : 0;
+        var multiplier = cleared ? Math.Min(4.0, 1.0 + 0.5 * (Streak - 1)) : 1.0;
+
+        var points = piece.Shape.Count; // 1 point per cell placed
+        if (cleared)
+        {
+            var linkedCells = result.LinkedPieces.Sum(linked => linked.Shape.Count);
+            var blastedCells = result.BlastedPieces.Sum(blasted => blasted.Shape.Count);
+            var clearPoints = 0;
+            if (linkedQuestions.Count > 0)
+            {
+                clearPoints += 60 + 5 * linkedCells;
+            }
+
+            if (lineCount > 0)
+            {
+                clearPoints += 100 * lineCount * lineCount + 3 * blastedCells;
+            }
+
+            points += (int)Math.Round(clearPoints * multiplier);
+
+            if (boardPieces.Count == 0)
+            {
+                result.PerfectClear = true;
+                points += 500;
+            }
+        }
+
+        if (wrong)
+        {
+            points -= 25;
+            Streak = 0;
+        }
+
+        BestStreak = Math.Max(BestStreak, Streak);
+        var before = Score;
+        Score = Math.Max(0, Score + points);
+
+        result.PointsGained = Score - before;
+        result.Score = Score;
+        result.Streak = Streak;
+        result.Multiplier = multiplier;
+        result.Headline = BuildHeadline(linkedQuestions.Count > 0, lineCount, wrong, result.PerfectClear);
+
+        // 4. New pieces once the tray is empty, then check whether anything still fits.
+        if (tray.All(trayPiece => trayPiece is null))
+        {
+            GenerateWave();
+            result.NewWave = true;
+        }
+
+        CheckGameOver();
+        result.GameOver = IsGameOver;
+        return result;
+    }
+
+    private static string BuildHeadline(bool linked, int lineCount, bool wrong, bool perfect)
+    {
+        if (perfect)
+        {
+            return "PERFECT CLEAR!";
+        }
+
+        if (linked && lineCount > 0)
+        {
+            return lineCount == 1 ? "MATCH + BLAST!" : $"MATCH + {lineCount}× BLAST!";
+        }
+
+        if (linked)
+        {
+            return "MATCH!";
+        }
+
+        if (lineCount > 0)
+        {
+            return lineCount == 1 ? "LINE BLAST!" : $"{lineCount}× BLAST!";
+        }
+
+        return wrong ? "WRONG MATCH" : string.Empty;
+    }
+
+    private void CheckGameOver() =>
+        IsGameOver = !tray.Any(trayPiece => trayPiece is not null && HasAnyPlacement(trayPiece));
+
+    // ---------- Waves ----------
+
+    private void GenerateWave()
+    {
+        var pair = DrawPair();
+        var decoyIsAnswer = random.NextDouble() < 0.6;
+        var decoyPair = PickDecoyPair(pair, decoyIsAnswer);
+
+        BlastPiece[]? best = null;
+        var bestFit = -1;
+
+        // Try a few shape combinations so the wave fits on the board. Later attempts use smaller shapes.
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            var maxCells = attempt < 15 ? int.MaxValue : attempt < 28 ? 5 : 4;
+            var questionShape = BlastShapes.Pick(random, maxCells);
+            var answerShape = BlastShapes.Pick(random, maxCells);
+
+            // The decoy shares its shape with the piece it imitates, so shape never gives the answer away.
+            var wave = new[]
+            {
+                CreatePiece(pair, BlastKind.Question, questionShape),
+                CreatePiece(pair, BlastKind.Answer, answerShape),
+                decoyIsAnswer
+                    ? CreatePiece(decoyPair, BlastKind.Answer, answerShape)
+                    : CreatePiece(decoyPair, BlastKind.Question, questionShape)
+            };
+
+            var fit = wave.Count(HasAnyPlacement);
+            if (fit > bestFit)
+            {
+                best = wave;
+                bestFit = fit;
+            }
+
+            if (fit == wave.Length)
+            {
+                break;
+            }
+        }
+
+        var order = best!.OrderBy(_ => random.Next()).ToArray();
+        for (var slot = 0; slot < TraySize; slot++)
+        {
+            tray[slot] = order[slot];
+        }
+
+        Waves++;
+    }
+
+    private BlastPiece CreatePiece(int pairIndex, BlastKind kind, BlastShape shape)
+    {
+        var block = blocks[pairIndex];
+        return new BlastPiece
+        {
+            Id = $"piece-{nextPieceId++}",
+            PairIndex = pairIndex,
+            Kind = kind,
+            Text = kind == BlastKind.Question ? block.Term : block.Definition,
+            Shape = shape.Cells,
+            Width = shape.Width,
+            Height = shape.Height,
+            Shade = random.Next(4)
+        };
+    }
+
+    /// <summary>Next quiz pair from a shuffled deck, so every pair comes round before any repeats.</summary>
+    private int DrawPair()
+    {
+        var active = boardPieces.Where(piece => !piece.IsJunk).Select(piece => piece.PairIndex).ToHashSet();
+
+        for (var attempt = 0; attempt < blocks.Count; attempt++)
+        {
+            if (deck.Count == 0)
+            {
+                RefillDeck();
+            }
+
+            var candidate = deck.Dequeue();
+            if (!active.Contains(candidate))
+            {
+                return candidate;
+            }
+
+            deck.Enqueue(candidate); // already waiting on the board, try again later
+        }
+
+        if (deck.Count == 0)
+        {
+            RefillDeck();
+        }
+
+        return deck.Dequeue();
+    }
+
+    private void RefillDeck()
+    {
+        foreach (var index in Enumerable.Range(0, blocks.Count).OrderBy(_ => random.Next()))
+        {
+            deck.Enqueue(index);
+        }
+    }
+
+    private int PickDecoyPair(int mainPair, bool decoyIsAnswer)
+    {
+        if (decoyIsAnswer && random.NextDouble() < 0.5)
+        {
+            // Twist: sometimes the "decoy" answer really belongs to a question already waiting on the board.
+            var waiting = boardPieces
+                .Where(piece => piece.IsQuestion && !piece.IsJunk && piece.PairIndex != mainPair)
+                .Select(piece => piece.PairIndex)
+                .Distinct()
+                .ToList();
+            if (waiting.Count > 0)
+            {
+                return waiting[random.Next(waiting.Count)];
+            }
+        }
+
+        var choice = random.Next(blocks.Count - 1);
+        return choice >= mainPair ? choice + 1 : choice;
+    }
+}
+
+</code>
+
+Game\BlastShapes.cs:
+<code>
+using SnapBlast.Models;
+
+namespace SnapBlast.Game;
+
+public sealed record BlastShape(IReadOnlyList<GridCell> Cells, int Width, int Height, int Weight);
+
+/// <summary>
+/// The library of block shapes. Every base shape is expanded into all of its distinct rotations,
+/// which gives around 50 different orientations.
+/// </summary>
+public static class BlastShapes
+{
+    // 'X' = filled, '.' = empty, '/' = next row. Weight = how often it shows up (small shapes are more common).
+    private static readonly (string Pattern, int Weight)[] BaseShapes =
+    {
+        ("XXX", 10), ("XXXX", 7), ("XXXXX", 3),
+        ("X./XX", 10), ("XX/XX", 9), ("XXX/XXX", 4), ("XXX/XXX/XXX", 2),
+        ("X./X./XX", 8), (".X/.X/XX", 8), ("XXX/.X.", 8),
+        (".XX/XX.", 7), ("XX./.XX", 7),
+        ("X../X../XXX", 5), ("XX/XX/X.", 4), ("X.X/XXX", 4),
+        (".X./XXX/.X.", 3), ("XXX/.X./.X.", 3), ("X../XX./.XX", 3)
+    };
+
+    public static IReadOnlyList<BlastShape> All { get; } = Build();
+
+    /// <summary>Picks a random shape (weighted). maxCells lets the engine ask for smaller shapes when the board is crowded.</summary>
+    public static BlastShape Pick(Random random, int maxCells = int.MaxValue)
+    {
+        var pool = All.Where(shape => shape.Cells.Count <= maxCells).ToList();
+        var roll = random.Next(pool.Sum(shape => shape.Weight));
+        foreach (var shape in pool)
+        {
+            roll -= shape.Weight;
+            if (roll < 0)
+            {
+                return shape;
+            }
+        }
+
+        return pool[^1];
+    }
+
+    private static List<BlastShape> Build()
+    {
+        var result = new List<BlastShape>();
+        var seen = new HashSet<string>();
+
+        foreach (var (pattern, weight) in BaseShapes)
+        {
+            var cells = Parse(pattern);
+            for (var turn = 0; turn < 4; turn++)
+            {
+                cells = Normalize(Rotate(cells));
+                var key = string.Join(";", cells
+                    .OrderBy(cell => cell.Row)
+                    .ThenBy(cell => cell.Column)
+                    .Select(cell => $"{cell.Row},{cell.Column}"));
+                if (!seen.Add(key))
+                {
+                    continue;
+                }
+
+                result.Add(new BlastShape(
+                    cells,
+                    cells.Max(cell => cell.Column) + 1,
+                    cells.Max(cell => cell.Row) + 1,
+                    weight));
+            }
+        }
+
+        return result;
+    }
+
+    private static List<GridCell> Parse(string pattern)
+    {
+        var cells = new List<GridCell>();
+        var rows = pattern.Split('/');
+        for (var row = 0; row < rows.Length; row++)
+        {
+            for (var column = 0; column < rows[row].Length; column++)
+            {
+                if (rows[row][column] == 'X')
+                {
+                    cells.Add(new GridCell(row, column));
+                }
+            }
+        }
+
+        return cells;
+    }
+
+    private static List<GridCell> Rotate(List<GridCell> cells) =>
+        cells.Select(cell => new GridCell(cell.Column, -cell.Row)).ToList();
+
+    private static List<GridCell> Normalize(List<GridCell> cells)
+    {
+        var minRow = cells.Min(cell => cell.Row);
+        var minColumn = cells.Min(cell => cell.Column);
+        return cells.Select(cell => new GridCell(cell.Row - minRow, cell.Column - minColumn)).ToList();
+    }
+}
+
 </code>
 
 Game\ExactFitLayoutGenerator.cs:
@@ -456,6 +1069,143 @@ public readonly record struct PlacementResult(bool Success, bool PairConnected, 
 
 </code>
 
+Models\BlastModels.cs:
+<code>
+namespace SnapBlast.Models;
+
+public enum BlastKind
+{
+    Question,
+    Answer
+}
+
+public readonly record struct CellRegion(int Row, int Column, int Height, int Width);
+
+/// <summary>
+/// One block-shaped piece carrying a question or an answer.
+/// Shape cells are normalised so the top-left of the bounding box is (0, 0).
+/// </summary>
+public sealed class BlastPiece
+{
+    private HashSet<GridCell>? shapeSet;
+    private CellRegion? textRegion;
+
+    public required string Id { get; init; }
+    public required int PairIndex { get; init; }
+    public required BlastKind Kind { get; init; }
+    public required string Text { get; init; }
+    public required IReadOnlyList<GridCell> Shape { get; init; }
+    public required int Width { get; init; }
+    public required int Height { get; init; }
+
+    /// <summary>Random 0-3 so neighbouring pieces of the same kind look different. Carries no hint about matches.</summary>
+    public int Shade { get; init; }
+
+    // Position of the bounding box on the board. Kept after the piece is removed so effects can animate it.
+    public int Row { get; set; } = -1;
+    public int Column { get; set; } = -1;
+    public bool IsPlaced { get; set; }
+
+    /// <summary>A wrongly placed answer. It stays on the board, grey, until a line clears it.</summary>
+    public bool IsJunk { get; set; }
+
+    public bool IsQuestion => Kind == BlastKind.Question;
+
+    public IEnumerable<GridCell> Cells => CellsAt(Row, Column);
+
+    public IEnumerable<GridCell> CellsAt(int row, int column) =>
+        Shape.Select(cell => new GridCell(row + cell.Row, column + cell.Column));
+
+    public bool HasCell(int row, int column)
+    {
+        shapeSet ??= new HashSet<GridCell>(Shape);
+        return shapeSet.Contains(new GridCell(row, column));
+    }
+
+    /// <summary>The largest rectangle of cells inside the shape: the best place to draw the piece's text.</summary>
+    public CellRegion TextRegion => textRegion ??= ComputeTextRegion();
+
+    private CellRegion ComputeTextRegion()
+    {
+        var best = new CellRegion(0, 0, 1, 1);
+        var bestScore = -1.0;
+
+        for (var row = 0; row < Height; row++)
+        {
+            for (var column = 0; column < Width; column++)
+            {
+                for (var height = 1; row + height <= Height; height++)
+                {
+                    for (var width = 1; column + width <= Width; width++)
+                    {
+                        if (!RectangleInside(row, column, height, width))
+                        {
+                            continue;
+                        }
+
+                        // Prefer big rectangles, and wide ones on ties (text reads better wide).
+                        var score = height * width + width * 0.1;
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            best = new CellRegion(row, column, height, width);
+                        }
+                    }
+                }
+            }
+        }
+
+        return best;
+    }
+
+    private bool RectangleInside(int row, int column, int height, int width)
+    {
+        for (var r = row; r < row + height; r++)
+        {
+            for (var c = column; c < column + width; c++)
+            {
+                if (!HasCell(r, c))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+}
+
+/// <summary>Everything that happened because of one piece being placed. The view uses it for effects.</summary>
+public sealed class BlastPlaceResult
+{
+    public static BlastPlaceResult Invalid { get; } = new();
+
+    public bool Success { get; init; }
+    public BlastPiece? Placed { get; init; }
+
+    /// <summary>The answer and its question(s), removed because they matched.</summary>
+    public List<BlastPiece> LinkedPieces { get; } = [];
+
+    /// <summary>Other pieces removed because they touched a completed row or column.</summary>
+    public List<BlastPiece> BlastedPieces { get; } = [];
+
+    public List<int> ClearedRows { get; } = [];
+    public List<int> ClearedColumns { get; } = [];
+
+    public bool WrongMatch { get; set; }
+    public bool PerfectClear { get; set; }
+    public bool NewWave { get; set; }
+    public bool GameOver { get; set; }
+
+    public int PointsGained { get; set; }
+    public int Score { get; set; }
+    public int Streak { get; set; }
+    public double Multiplier { get; set; } = 1.0;
+    public string Headline { get; set; } = string.Empty;
+}
+
+</code>
+
 Models\MultipleChoiceQuestion.cs:
 <code>
 ﻿namespace SnapBlast.Models;
@@ -520,6 +1270,71 @@ public sealed class PuzzleLayout
 {
     public required IReadOnlyList<PuzzleTile> Tiles { get; init; }
     public int CellCount => Tiles.Sum(tile => tile.TargetCells.Count);
+}
+
+</code>
+
+Models\SavedQuiz.cs:
+<code>
+using System.Text.Json.Serialization;
+
+namespace SnapBlast.Models;
+
+public enum QuizMode
+{
+    BlockBlast,
+    MultipleChoice
+}
+
+/// <summary>Size limits shared by the quiz editor and the saved-quiz loader.</summary>
+public static class QuizLimits
+{
+    // Block Blast needs at least two pairs (a decoy is another pair's text). The game cycles through
+    // the pairs endlessly, so there is no board-size limit any more.
+    public const int MinBlockBlastPairs = 2;
+    public const int MaxBlockBlastPairs = 50;
+
+    public const int MinQuestions = 1;
+    public const int MaxQuestions = 50;
+
+    public const int MinWrongAnswers = 1;
+    public const int MaxWrongAnswers = 3;
+}
+
+/// <summary>
+/// One quiz saved on the device. Block Blast uses Question/Answer as Term/Definition;
+/// multiple choice also uses WrongAnswers.
+/// </summary>
+public sealed class SavedQuiz
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Title { get; set; } = string.Empty;
+
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public QuizMode Mode { get; set; }
+
+    public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
+    public List<SavedQuestion> Items { get; set; } = [];
+
+    public Quiz ToBlockBlastQuiz() => new()
+    {
+        Title = Title,
+        Blocks = Items
+            .Select(item => new GameBlock { Term = item.Question, Definition = item.Answer })
+            .ToArray()
+    };
+
+    public List<MultipleChoiceQuestion> ToMultipleChoiceQuestions() => Items
+        .Where(item => item.WrongAnswers.Count > 0)
+        .Select(item => new MultipleChoiceQuestion(item.Question, item.Answer, item.WrongAnswers.ToArray()))
+        .ToList();
+}
+
+public sealed class SavedQuestion
+{
+    public string Question { get; set; } = string.Empty;
+    public string Answer { get; set; } = string.Empty;
+    public List<string> WrongAnswers { get; set; } = [];
 }
 
 </code>
@@ -696,6 +1511,143 @@ Properties\launchSettings.json:
 }
 </code>
 
+Services\LocalQuizStore.cs:
+<code>
+using System.Text.Json;
+using SnapBlast.Models;
+
+namespace SnapBlast.Services;
+
+/// <summary>
+/// Saves custom quizzes to a JSON file in the app's private data folder, so they work
+/// with no internet connection and survive app restarts.
+/// </summary>
+public sealed class LocalQuizStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly string filePath = Path.Combine(FileSystem.AppDataDirectory, "saved_quizzes.json");
+    private List<SavedQuiz>? quizzes;
+
+    /// <summary>
+    /// Set by the quiz library / editor right before navigating to a game page.
+    /// The game page reads and clears it in OnAppearing.
+    /// </summary>
+    public string? PendingPlayId { get; set; }
+
+    public async Task<IReadOnlyList<SavedQuiz>> GetAllAsync(QuizMode mode)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            var all = await LoadAsync();
+            return all.Where(quiz => quiz.Mode == mode).OrderByDescending(quiz => quiz.UpdatedUtc).ToList();
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task<SavedQuiz?> GetAsync(string id)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            var all = await LoadAsync();
+            return all.FirstOrDefault(quiz => quiz.Id == id);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>Inserts a new quiz or replaces the one with the same Id.</summary>
+    public async Task SaveAsync(SavedQuiz quiz)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            var all = await LoadAsync();
+            quiz.UpdatedUtc = DateTime.UtcNow;
+
+            var index = all.FindIndex(existing => existing.Id == quiz.Id);
+            if (index >= 0)
+            {
+                all[index] = quiz;
+            }
+            else
+            {
+                all.Add(quiz);
+            }
+
+            await PersistAsync(all);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task DeleteAsync(string id)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            var all = await LoadAsync();
+            if (all.RemoveAll(quiz => quiz.Id == id) > 0)
+            {
+                await PersistAsync(all);
+            }
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<List<SavedQuiz>> LoadAsync()
+    {
+        if (quizzes is not null)
+        {
+            return quizzes;
+        }
+
+        try
+        {
+            if (File.Exists(filePath))
+            {
+                await using var stream = File.OpenRead(filePath);
+                quizzes = await JsonSerializer.DeserializeAsync<List<SavedQuiz>>(stream, JsonOptions) ?? [];
+                return quizzes;
+            }
+        }
+        catch (JsonException)
+        {
+            // Unreadable file: keep a copy so nothing is silently lost, then start fresh.
+            try { File.Copy(filePath, filePath + ".corrupt", overwrite: true); } catch (IOException) { }
+        }
+        catch (IOException)
+        {
+        }
+
+        quizzes = [];
+        return quizzes;
+    }
+
+    private async Task PersistAsync(List<SavedQuiz> all)
+    {
+        // Write to a temp file first so a crash mid-write cannot destroy the existing data.
+        var tempPath = filePath + ".tmp";
+        await File.WriteAllTextAsync(tempPath, JsonSerializer.Serialize(all, JsonOptions));
+        File.Move(tempPath, filePath, overwrite: true);
+    }
+}
+
+</code>
+
 Services\QuizApiClient.cs:
 <code>
 using System.Net;
@@ -712,6 +1664,17 @@ public sealed class QuizApiClient(HttpClient httpClient)
 
     /// <summary>Name of the signed-in user (empty when signed out).</summary>
     public string DisplayName { get; private set; } = string.Empty;
+
+    public const string OfflineMessage = "AI and other online features need an internet connection. You're in offline mode. Sign in from the main menu to use them.";
+
+    /// <summary>True when the user chose "Continue offline". AI and online features are unavailable.</summary>
+    public bool IsOffline { get; private set; }
+
+    public void EnterOfflineMode()
+    {
+        SignOut();
+        IsOffline = true;
+    }
 
     /// <summary>
     /// Signs in or registers. Throws InvalidOperationException with the server's message
@@ -734,6 +1697,7 @@ public sealed class QuizApiClient(HttpClient httpClient)
         await SecureStorage.Default.SetAsync(TokenKey, result.AccessToken);
         httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", result.AccessToken);
         DisplayName = string.IsNullOrWhiteSpace(result.DisplayName) ? result.Email : result.DisplayName;
+        IsOffline = false;
         return result;
     }
 
@@ -742,6 +1706,7 @@ public sealed class QuizApiClient(HttpClient httpClient)
         SecureStorage.Default.Remove(TokenKey);
         httpClient.DefaultRequestHeaders.Authorization = null;
         DisplayName = string.Empty;
+        IsOffline = false;
     }
 
     /// <summary>Block Blast: extracts text and generates term/definition pairs.</summary>
@@ -754,6 +1719,11 @@ public sealed class QuizApiClient(HttpClient httpClient)
 
     private async Task<GeneratedQuizResult?> PostDocumentAsync(string endpoint, FileResult file, string? title, CancellationToken cancellationToken)
     {
+        if (IsOffline)
+        {
+            throw new InvalidOperationException(OfflineMessage);
+        }
+
         await using var stream = await file.OpenReadAsync();
         using var content = new MultipartFormDataContent();
         using var fileContent = new StreamContent(stream);
@@ -818,6 +1788,7 @@ public sealed class GeneratedBlock
     public string Definition { get; init; } = string.Empty;
     public IReadOnlyList<string> Distractors { get; init; } = [];
 }
+
 </code>
 
 Services\StudyFilePicker.cs:
@@ -1773,9 +2744,131 @@ public partial class AnswerOptionViewModel : ObservableObject
 }
 </code>
 
+ViewModels\EditableQuestionViewModel.cs:
+<code>
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using SnapBlast.Models;
+
+namespace SnapBlast.ViewModels;
+
+/// <summary>One editable wrong-answer text box in the multiple-choice editor.</summary>
+public partial class WrongAnswerEntryViewModel : ObservableObject
+{
+    private readonly Action<WrongAnswerEntryViewModel> removeSelf;
+
+    public WrongAnswerEntryViewModel(string text, Action<WrongAnswerEntryViewModel> removeSelf)
+    {
+        Text = text;
+        this.removeSelf = removeSelf;
+    }
+
+    [ObservableProperty]
+    private string text = string.Empty;
+
+    [ObservableProperty]
+    private bool canRemove = true;
+
+    [RelayCommand]
+    private void Remove() => removeSelf(this);
+}
+
+/// <summary>
+/// One row in the quiz editor: a term/definition pair (Block Blast)
+/// or a question with a correct answer and wrong answers (multiple choice).
+/// </summary>
+public partial class EditableQuestionViewModel : ObservableObject
+{
+    private readonly Action<EditableQuestionViewModel> removeSelf;
+
+    public EditableQuestionViewModel(bool isMultipleChoice, Action<EditableQuestionViewModel> removeSelf, SavedQuestion? source = null)
+    {
+        IsMultipleChoice = isMultipleChoice;
+        this.removeSelf = removeSelf;
+        WrongAnswers.CollectionChanged += (_, _) => RefreshWrongAnswerState();
+
+        Question = source?.Question ?? string.Empty;
+        Answer = source?.Answer ?? string.Empty;
+
+        if (isMultipleChoice)
+        {
+            if (source is not null)
+            {
+                foreach (var wrong in source.WrongAnswers.Take(QuizLimits.MaxWrongAnswers))
+                {
+                    AddWrongAnswerCore(wrong);
+                }
+            }
+
+            // New questions start with three empty slots; saved ones keep what they had (at least one).
+            var minimumSlots = source is null ? QuizLimits.MaxWrongAnswers : QuizLimits.MinWrongAnswers;
+            while (WrongAnswers.Count < minimumSlots)
+            {
+                AddWrongAnswerCore(string.Empty);
+            }
+        }
+    }
+
+    public bool IsMultipleChoice { get; }
+    public string QuestionPlaceholder => IsMultipleChoice ? "Question" : "Term / question";
+    public string AnswerPlaceholder => IsMultipleChoice ? "Correct answer" : "Definition / answer";
+
+    public ObservableCollection<WrongAnswerEntryViewModel> WrongAnswers { get; } = [];
+
+    [ObservableProperty]
+    private string heading = string.Empty;
+
+    [ObservableProperty]
+    private string question = string.Empty;
+
+    [ObservableProperty]
+    private string answer = string.Empty;
+
+    [ObservableProperty]
+    private bool canRemove = true;
+
+    public bool CanAddWrongAnswer => WrongAnswers.Count < QuizLimits.MaxWrongAnswers;
+
+    [RelayCommand]
+    private void Remove() => removeSelf(this);
+
+    [RelayCommand]
+    private void AddWrongAnswer()
+    {
+        if (CanAddWrongAnswer)
+        {
+            AddWrongAnswerCore(string.Empty);
+        }
+    }
+
+    private void AddWrongAnswerCore(string text) =>
+        WrongAnswers.Add(new WrongAnswerEntryViewModel(text, RemoveWrongAnswer));
+
+    private void RemoveWrongAnswer(WrongAnswerEntryViewModel entry)
+    {
+        if (WrongAnswers.Count > QuizLimits.MinWrongAnswers)
+        {
+            WrongAnswers.Remove(entry);
+        }
+    }
+
+    private void RefreshWrongAnswerState()
+    {
+        OnPropertyChanged(nameof(CanAddWrongAnswer));
+        var canRemoveAny = WrongAnswers.Count > QuizLimits.MinWrongAnswers;
+        foreach (var entry in WrongAnswers)
+        {
+            entry.CanRemove = canRemoveAny;
+        }
+    }
+}
+
+</code>
+
 ViewModels\GameModeSelectionViewModel.cs:
 <code>
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SnapBlast.Services;
 
@@ -1788,16 +2881,28 @@ public partial class GameModeSelectionViewModel : ObservableObject
     [ObservableProperty]
     private string greeting = "Choose a game mode";
 
+    [ObservableProperty]
+    private bool isOffline;
+
+    [ObservableProperty]
+    private string signOutText = "Sign out";
+
     public GameModeSelectionViewModel(QuizApiClient apiClient)
     {
         this.apiClient = apiClient;
         Refresh();
     }
 
-    public void Refresh() =>
-        Greeting = string.IsNullOrWhiteSpace(apiClient.DisplayName)
-            ? "Choose a game mode"
-            : $"Welcome, {apiClient.DisplayName}";
+    public void Refresh()
+    {
+        IsOffline = apiClient.IsOffline;
+        SignOutText = IsOffline ? "Sign in" : "Sign out";
+        Greeting = IsOffline
+            ? "Offline mode: AI features are unavailable"
+            : string.IsNullOrWhiteSpace(apiClient.DisplayName)
+                ? "Choose a game mode"
+                : $"Welcome, {apiClient.DisplayName}";
+    }
 
     // "//route" = absolute navigation to a ShellContent route declared in AppShell.xaml.
     [RelayCommand]
@@ -1813,6 +2918,7 @@ public partial class GameModeSelectionViewModel : ObservableObject
         await Shell.Current.GoToAsync("//login");
     }
 }
+
 </code>
 
 ViewModels\LoginViewModel.cs:
@@ -1874,6 +2980,17 @@ public partial class LoginViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task ContinueOffline()
+    {
+        if (IsBusy) return;
+
+        apiClient.EnterOfflineMode();
+        Password = string.Empty;
+        StatusMessage = string.Empty;
+        await Shell.Current.GoToAsync("//gamemode_selection");
+    }
+
+    [RelayCommand]
     private async Task Authenticate()
     {
         if (IsBusy) return;
@@ -1902,7 +3019,7 @@ public partial class LoginViewModel : ObservableObject
         }
         catch (HttpRequestException exception)
         {
-            StatusMessage = $"Could not reach the API at {ApiSettings.BaseUrl}. {exception.Message}";
+            StatusMessage = $"Could not reach the API at {ApiSettings.BaseUrl}. You can tap Continue offline to play with quizzes saved on this device. ({exception.Message})";
         }
         catch (Exception exception)
         {
@@ -1914,6 +3031,7 @@ public partial class LoginViewModel : ObservableObject
         }
     }
 }
+
 
 </code>
 
@@ -1943,8 +3061,9 @@ public partial class MainViewModel : ObservableObject
         ]
     };
 
-    private readonly PuzzleEngine engine = new();
+    private readonly BlastEngine engine = new();
     private readonly QuizApiClient apiClient;
+    private readonly LocalQuizStore store;
 
     public ObservableCollection<QuizEntryViewModel> QuizEntries { get; } =
     [
@@ -1983,19 +3102,40 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
     private bool isBusy;
 
+    /// <summary>False in offline mode; bind AI buttons' IsVisible to this.</summary>
     [ObservableProperty]
-    private int selectedTileIndex = -1;
+    private bool isOnline = true;
+
+    [ObservableProperty]
+    private int bestScore;
+
+    [ObservableProperty]
+    private bool isToolsVisible;
+
+    [ObservableProperty]
+    private bool isGameOver;
+
+    [ObservableProperty]
+    private string gameOverText = string.Empty;
+
+    /// <summary>Reading panel: the full text of the piece the player last touched.</summary>
+    [ObservableProperty]
+    private string focusTitle = "READING PANEL";
+
+    [ObservableProperty]
+    private string focusText = "Tap or drag any piece to read it in full here.";
 
     [ObservableProperty]
     private int boardVersion;
 
     public bool IsNotBusy => !IsBusy;
 
-    public MainViewModel(QuizApiClient apiClient)
+    public MainViewModel(QuizApiClient apiClient, LocalQuizStore store)
     {
         this.apiClient = apiClient;
+        this.store = store;
+        IsOnline = !apiClient.IsOffline;
         Title = quiz.Title;
-        Tiles = [];
         CustomQuizTitle = quiz.Title;
         for (var index = 0; index < QuizEntries.Count && index < quiz.Blocks.Count; index++)
         {
@@ -2005,19 +3145,83 @@ public partial class MainViewModel : ObservableObject
         StartNewGame();
     }
 
-    public PuzzleEngine Engine => engine;
-    public ObservableCollection<PuzzleTile> Tiles { get; }
+    public BlastEngine Engine => engine;
+
+    /// <summary>Raised after every placed piece so the board view can play its effects.</summary>
+    public event Action<BlastPlaceResult>? MoveResolved;
 
     [RelayCommand]
     private Task BackToMenu() => Shell.Current.GoToAsync("//gamemode_selection");
 
     [RelayCommand]
-    private void ToggleQuizEditor() => IsEditorVisible = !IsEditorVisible;
+    private void ToggleTools() => IsToolsVisible = !IsToolsVisible;
+
+    [RelayCommand]
+    private void PlayAgain() => StartNewGame();
+
+    [RelayCommand]
+    private Task CreateQuiz()
+    {
+        IsToolsVisible = false;
+        return Shell.Current.GoToAsync($"quizeditor?mode={QuizMode.BlockBlast}");
+    }
+
+    [RelayCommand]
+    private Task OpenMyQuizzes()
+    {
+        IsToolsVisible = false;
+        return Shell.Current.GoToAsync($"quizlibrary?mode={QuizMode.BlockBlast}");
+    }
+
+    /// <summary>Called by the page every time it appears.</summary>
+    public async Task OnAppearingAsync()
+    {
+        IsOnline = !apiClient.IsOffline;
+
+        if (store.PendingPlayId is not { } id)
+        {
+            return;
+        }
+
+        store.PendingPlayId = null;
+        var saved = await store.GetAsync(id);
+        if (saved is not { Mode: QuizMode.BlockBlast })
+        {
+            return;
+        }
+
+        var loaded = saved.ToBlockBlastQuiz();
+        if (loaded.Blocks.Count < QuizLimits.MinBlockBlastPairs)
+        {
+            StatusMessage = "That quiz needs at least two pairs to play.";
+            return;
+        }
+
+        quiz = loaded;
+        Title = loaded.Title;
+        CustomQuizTitle = loaded.Title;
+        QuizEntries.Clear();
+        foreach (var block in loaded.Blocks)
+        {
+            QuizEntries.Add(new QuizEntryViewModel { Term = block.Term, Definition = block.Definition });
+        }
+
+        StartNewGame();
+        IsEditorVisible = false;
+        IsToolsVisible = false;
+        StatusMessage = $"Loaded \"{loaded.Title}\" ({loaded.Blocks.Count} pairs). Place a question, then drop its answer next to it.";
+    }
 
     [RelayCommand]
     private async Task ImportQuizFromImage()
     {
         if (IsBusy) return;
+        if (apiClient.IsOffline)
+        {
+            StatusMessage = QuizApiClient.OfflineMessage;
+            return;
+        }
+
         try
         {
             var file = await StudyFilePicker.PickAsync();
@@ -2038,6 +3242,12 @@ public partial class MainViewModel : ObservableObject
     private async Task CaptureQuizImage()
     {
         if (IsBusy) return;
+        if (apiClient.IsOffline)
+        {
+            StatusMessage = QuizApiClient.OfflineMessage;
+            return;
+        }
+
         try
         {
             var file = await StudyFilePicker.CaptureAsync();
@@ -2076,6 +3286,7 @@ public partial class MainViewModel : ObservableObject
             {
                 StatusMessage = "The AI returned no quiz pairs. You can enter the pairs manually.";
                 IsEditorVisible = true;
+                IsToolsVisible = true;
                 return;
             }
 
@@ -2092,11 +3303,13 @@ public partial class MainViewModel : ObservableObject
 
             StatusMessage = $"Generated {generated.Blocks.Count} quiz pairs. Review them before starting the game.";
             IsEditorVisible = true;
+            IsToolsVisible = true;
         }
         catch (Exception exception)
         {
             StatusMessage = $"Quiz generation failed: {exception.Message}";
             IsEditorVisible = true;
+            IsToolsVisible = true;
         }
         finally
         {
@@ -2116,6 +3329,7 @@ public partial class MainViewModel : ObservableObject
         {
             StatusMessage = "Add at least two complete question and answer pairs.";
             IsEditorVisible = true;
+            IsToolsVisible = true;
             return;
         }
 
@@ -2127,117 +3341,140 @@ public partial class MainViewModel : ObservableObject
         Title = quiz.Title;
         StartNewGame();
         IsEditorVisible = false;
-        StatusMessage = $"Custom quiz loaded with {blocks.Length} pairs. Drag to connect each match.";
+        IsToolsVisible = false;
+        StatusMessage = $"Custom quiz loaded with {blocks.Length} pairs. Place a question, then drop its answer next to it.";
     }
 
     [RelayCommand]
     private void StartNewGame()
     {
         engine.StartNewGame(quiz.Blocks);
+        BestScore = Preferences.Default.Get(BestScoreKey(), 0);
         Score = 0;
         MatchedPairs = 0;
         Combo = 0;
         MatchFeedback = string.Empty;
-        SelectedTileIndex = 0;
-        StatusMessage = "Drag each separate question or answer tile anywhere it fits.";
-        RefreshTiles();
-    }
-
-    [RelayCommand]
-    private void SelectTile(string? indexText)
-    {
-        if (!int.TryParse(indexText, out var index) || index < 0 || index >= Tiles.Count)
-        {
-            return;
-        }
-
-        SelectedTileIndex = index;
-        var tile = Tiles[index];
-        StatusMessage = tile.IsQuestion
-            ? "Question tile selected. Place it anywhere it fits, then connect its answer."
-            : "Answer tile selected. Place it next to its matching question.";
+        IsGameOver = false;
+        GameOverText = string.Empty;
+        IsToolsVisible = false;
+        FocusTitle = "READING PANEL";
+        FocusText = "Tap or drag any piece to read it in full here.";
+        StatusMessage = "1) Place a QUESTION. 2) Drop its ANSWER touching only that question. Fill a row or column to blast it.";
         BoardVersion++;
     }
 
-    [RelayCommand]
-    private void PlaceCell(string? cell)
+    /// <summary>Called by the page when the player touches a piece.</summary>
+    public void FocusPiece(BlastPiece piece)
     {
-        if (SelectedTileIndex < 0 || SelectedTileIndex >= Tiles.Count || string.IsNullOrWhiteSpace(cell))
-        {
-            return;
-        }
-
-        var parts = cell.Split(',');
-        if (parts.Length == 2 && int.TryParse(parts[0], out var row) && int.TryParse(parts[1], out var column))
-        {
-            TryPlaceTile(Tiles[SelectedTileIndex], row, column);
-        }
+        FocusTitle = piece.IsJunk ? "WRONG ANSWER (JUNK)" : piece.IsQuestion ? "QUESTION" : "ANSWER";
+        FocusText = piece.Text;
     }
 
-    public bool TryPlaceTile(PuzzleTile tile, int row, int column)
+    public bool TryPlacePiece(BlastPiece piece, int row, int column)
     {
-        if (!Tiles.Contains(tile))
-        {
-            return false;
-        }
-
-        var result = engine.Place(tile, row, column);
+        var result = engine.Place(piece, row, column);
         if (!result.Success)
         {
-            StatusMessage = "That tile does not fit there or would make the remaining puzzle unsolvable.";
+            StatusMessage = "That piece doesn't fit there. Drop it on empty squares.";
             BoardVersion++;
             return false;
         }
 
-        Score = result.Score;
-        if (result.PairConnected)
+        Score = engine.Score;
+        Combo = engine.Streak;
+        MatchedPairs = engine.MatchedPairs;
+        MatchFeedback = result.Headline;
+        StatusMessage = Describe(result);
+
+        if (Score > BestScore)
         {
-            MatchedPairs = engine.ConnectedPairIds.Count;
-            Combo++;
-            MatchFeedback = Combo > 1 ? $"MATCHED • {Combo}× COMBO" : "MATCHED • PAIR CONNECTED";
-            StatusMessage = "Correct pair connection. The link is locked into the board.";
-        }
-        else if (result.TouchesWrongPair)
-        {
-            Combo = 0;
-            MatchFeedback = "NEAR MISS • WRONG NEIGHBOR";
-            StatusMessage = "The tile fits, but it is touching a different pair. Try connecting its matching tile nearby.";
-        }
-        else
-        {
-            Combo = 0;
-            MatchFeedback = "TILE PLACED";
-            StatusMessage = "Tile placed. Now connect its matching question or answer tile.";
+            BestScore = Score;
+            Preferences.Default.Set(BestScoreKey(), BestScore);
         }
 
-        RefreshTiles();
-        SelectedTileIndex = Tiles.Count > 0 ? 0 : -1;
-        if (engine.IsComplete)
+        if (result.GameOver)
         {
-            StatusMessage = $"Complete! You matched all pairs and filled the 8×8 grid. Score: {Score}.";
+            FinishGame();
         }
 
+        MoveResolved?.Invoke(result);
         BoardVersion++;
         return true;
     }
 
-    private void RefreshTiles()
+    private string Describe(BlastPlaceResult result)
     {
-        Tiles.Clear();
-        foreach (var tile in engine.RemainingTiles)
+        var parts = new List<string>();
+
+        if (result.Placed is { } placed)
         {
-            Tiles.Add(tile);
+            var block = engine.Blocks[placed.PairIndex];
+            if (result.LinkedPieces.Count > 0)
+            {
+                parts.Add($"✔ {block.Term} → {block.Definition}");
+            }
+            else if (result.WrongMatch)
+            {
+                parts.Add($"✗ That answer belongs to “{block.Term}”. It turned into junk until a line clears it.");
+            }
         }
 
-        BoardVersion++;
+        var lines = result.ClearedRows.Count + result.ClearedColumns.Count;
+        if (lines > 0)
+        {
+            parts.Add(lines == 1 ? "Line blasted!" : $"{lines} lines blasted!");
+        }
+
+        if (result.PerfectClear)
+        {
+            parts.Add("PERFECT CLEAR!");
+        }
+
+        if (result.Streak >= 2 && !result.WrongMatch)
+        {
+            parts.Add($"Streak ×{result.Streak}");
+        }
+
+        if (parts.Count == 0)
+        {
+            parts.Add(result.NewWave ? "New pieces ready." : "Placed.");
+        }
+
+        if (result.GameOver)
+        {
+            parts.Add("No room left for the pieces in your tray!");
+        }
+
+        return string.Join("  ", parts);
     }
+
+    private void FinishGame()
+    {
+        IsGameOver = true;
+
+        var text = $"Score {engine.Score} (best {BestScore})\n" +
+                   $"Matches {engine.MatchedPairs}  •  Wrong {engine.WrongMatches}  •  Best streak {engine.BestStreak}";
+
+        var review = engine.MissedPairs
+            .Take(3)
+            .Select(index => $"• {engine.Blocks[index].Term} → {engine.Blocks[index].Definition}")
+            .ToList();
+        if (review.Count > 0)
+        {
+            text += "\n\nReview these:\n" + string.Join("\n", review);
+        }
+
+        GameOverText = text;
+    }
+
+    private string BestScoreKey() => $"snapblast_best_{quiz.Title}";
 }
 
 </code>
 
 ViewModels\MultipleChoiceViewModel.cs:
 <code>
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SnapBlast.Models;
 using SnapBlast.Services;
@@ -2255,12 +3492,15 @@ public enum GameStage
 public partial class MultipleChoiceViewModel : ObservableObject
 {
     private readonly QuizApiClient apiClient;
+    private readonly LocalQuizStore store;
     private List<MultipleChoiceQuestion> questions = [];
     private int currentIndex;
 
-    public MultipleChoiceViewModel(QuizApiClient apiClient)
+    public MultipleChoiceViewModel(QuizApiClient apiClient, LocalQuizStore store)
     {
         this.apiClient = apiClient;
+        this.store = store;
+        IsOnline = !apiClient.IsOffline;
         StatusMessage = "Choose how to build your quiz.";
     }
 
@@ -2286,6 +3526,9 @@ public partial class MultipleChoiceViewModel : ObservableObject
     [ObservableProperty] private int score;
     [ObservableProperty] private bool isAnswered;
 
+    /// <summary>False in offline mode; bind AI buttons' IsVisible to this.</summary>
+    [ObservableProperty] private bool isOnline = true;
+
     public bool IsSetupVisible => Stage == GameStage.Setup;
     public bool IsPlayingVisible => Stage == GameStage.Playing;
     public bool IsFinishedVisible => Stage == GameStage.Finished;
@@ -2310,9 +3553,48 @@ public partial class MultipleChoiceViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private Task CreateQuiz() => Shell.Current.GoToAsync($"quizeditor?mode={QuizMode.MultipleChoice}");
+
+    [RelayCommand]
+    private Task OpenMyQuizzes() => Shell.Current.GoToAsync($"quizlibrary?mode={QuizMode.MultipleChoice}");
+
+    /// <summary>Called by the page every time it appears.</summary>
+    public async Task OnAppearingAsync()
+    {
+        IsOnline = !apiClient.IsOffline;
+
+        if (store.PendingPlayId is not { } id)
+        {
+            return;
+        }
+
+        store.PendingPlayId = null;
+        var saved = await store.GetAsync(id);
+        if (saved is not { Mode: QuizMode.MultipleChoice })
+        {
+            return;
+        }
+
+        var playable = saved.ToMultipleChoiceQuestions();
+        if (playable.Count == 0)
+        {
+            StatusMessage = "That quiz has no playable questions.";
+            return;
+        }
+
+        BeginQuiz(saved.Title, playable);
+    }
+
+    [RelayCommand]
     private async Task ImportDocument()
     {
         if (IsBusy) return;
+        if (apiClient.IsOffline)
+        {
+            StatusMessage = QuizApiClient.OfflineMessage;
+            return;
+        }
+
         try
         {
             var file = await StudyFilePicker.PickAsync();
@@ -2329,6 +3611,12 @@ public partial class MultipleChoiceViewModel : ObservableObject
     private async Task CaptureDocument()
     {
         if (IsBusy) return;
+        if (apiClient.IsOffline)
+        {
+            StatusMessage = QuizApiClient.OfflineMessage;
+            return;
+        }
+
         try
         {
             var file = await StudyFilePicker.CaptureAsync();
@@ -2487,6 +3775,306 @@ public partial class MultipleChoiceViewModel : ObservableObject
     [RelayCommand]
     private Task BackToMenu() => Shell.Current.GoToAsync("//gamemode_selection");
 }
+
+</code>
+
+ViewModels\QuizEditorViewModel.cs:
+<code>
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using SnapBlast.Models;
+using SnapBlast.Services;
+
+namespace SnapBlast.ViewModels;
+
+/// <summary>
+/// Create or edit a custom quiz. Navigate with:
+///   quizeditor?mode=BlockBlast              (new quiz)
+///   quizeditor?mode=MultipleChoice&amp;id=... (edit a saved quiz)
+/// </summary>
+public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
+{
+    private readonly LocalQuizStore store;
+    private string? quizId;
+    private string loadedKey = string.Empty;
+
+    public QuizEditorViewModel(LocalQuizStore store)
+    {
+        this.store = store;
+        Items.CollectionChanged += (_, _) =>
+        {
+            Renumber();
+            OnPropertyChanged(nameof(CountText));
+        };
+    }
+
+    public ObservableCollection<EditableQuestionViewModel> Items { get; } = [];
+
+    public QuizMode Mode { get; private set; } = QuizMode.BlockBlast;
+    public bool IsMultipleChoice => Mode == QuizMode.MultipleChoice;
+    public string PageTitle => $"{(quizId is null ? "New" : "Edit")} {(IsMultipleChoice ? "multiple choice" : "Block Blast")} quiz";
+    public string AddItemText => IsMultipleChoice ? "+ Add question" : "+ Add pair";
+
+    public string CountText => IsMultipleChoice
+        ? $"{Items.Count} of up to {MaxItems} questions"
+        : $"{Items.Count} pairs (at least {MinItems}, up to {MaxItems})";
+
+    [ObservableProperty]
+    private string quizTitle = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatus))]
+    private string statusMessage = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    private bool isBusy;
+
+    public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+    public bool IsNotBusy => !IsBusy;
+
+    private int MinItems => IsMultipleChoice ? QuizLimits.MinQuestions : QuizLimits.MinBlockBlastPairs;
+    private int MaxItems => IsMultipleChoice ? QuizLimits.MaxQuestions : QuizLimits.MaxBlockBlastPairs;
+    private string ItemWord => IsMultipleChoice ? "question" : "pair";
+
+    public void ApplyQueryAttributes(IDictionary<string, object> query)
+    {
+        var modeText = query.TryGetValue("mode", out var modeValue) ? modeValue?.ToString() : null;
+        var id = query.TryGetValue("id", out var idValue) ? idValue?.ToString() : null;
+
+        // Shell can deliver the same query more than once; only react to a new one.
+        var key = $"{modeText}|{id}";
+        if (key == loadedKey)
+        {
+            return;
+        }
+
+        loadedKey = key;
+        var mode = Enum.TryParse<QuizMode>(modeText, out var parsed) ? parsed : QuizMode.BlockBlast;
+
+        if (string.IsNullOrEmpty(id))
+        {
+            StartNew(mode);
+        }
+        else
+        {
+            _ = LoadExistingAsync(id, mode);
+        }
+    }
+
+    private void StartNew(QuizMode mode)
+    {
+        Mode = mode;
+        quizId = null;
+        QuizTitle = string.Empty;
+        Items.Clear();
+        for (var index = 0; index < 3; index++)
+        {
+            Items.Add(CreateItem(null));
+        }
+
+        RefreshModeText();
+    }
+
+    private async Task LoadExistingAsync(string id, QuizMode fallbackMode)
+    {
+        try
+        {
+            var saved = await store.GetAsync(id);
+            if (saved is null)
+            {
+                StartNew(fallbackMode);
+                StatusMessage = "That quiz could not be found, so a new one was started.";
+                return;
+            }
+
+            Mode = saved.Mode;
+            quizId = saved.Id;
+            QuizTitle = saved.Title;
+            Items.Clear();
+            foreach (var item in saved.Items)
+            {
+                Items.Add(CreateItem(item));
+            }
+
+            RefreshModeText();
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"Could not open the quiz: {exception.Message}";
+        }
+    }
+
+    private void RefreshModeText()
+    {
+        OnPropertyChanged(nameof(IsMultipleChoice));
+        OnPropertyChanged(nameof(PageTitle));
+        OnPropertyChanged(nameof(AddItemText));
+        OnPropertyChanged(nameof(CountText));
+        Renumber();
+    }
+
+    private EditableQuestionViewModel CreateItem(SavedQuestion? source) =>
+        new(IsMultipleChoice, RemoveItem, source);
+
+    private void Renumber()
+    {
+        var label = IsMultipleChoice ? "Question" : "Pair";
+        for (var index = 0; index < Items.Count; index++)
+        {
+            Items[index].Heading = $"{label} {index + 1}";
+            Items[index].CanRemove = Items.Count > MinItems;
+        }
+    }
+
+    private string Plural(int count) => count == 1 ? $"1 {ItemWord}" : $"{count} {ItemWord}s";
+
+    private void RemoveItem(EditableQuestionViewModel item)
+    {
+        if (Items.Count <= MinItems)
+        {
+            StatusMessage = $"A quiz needs at least {Plural(MinItems)}.";
+            return;
+        }
+
+        Items.Remove(item);
+        StatusMessage = string.Empty;
+    }
+
+    [RelayCommand]
+    private void AddItem()
+    {
+        if (Items.Count >= MaxItems)
+        {
+            StatusMessage = IsMultipleChoice
+                ? $"A quiz can have at most {MaxItems} questions."
+                : $"A Block Blast quiz can have at most {MaxItems} pairs.";
+            return;
+        }
+
+        Items.Add(CreateItem(null));
+        StatusMessage = string.Empty;
+    }
+
+    /// <summary>Validates the form. Returns null (and sets StatusMessage) when something is wrong.</summary>
+    private SavedQuiz? BuildQuiz()
+    {
+        var title = QuizTitle.Trim();
+        if (title.Length == 0)
+        {
+            StatusMessage = "Give your quiz a title.";
+            return null;
+        }
+
+        var label = IsMultipleChoice ? "Question" : "Pair";
+        var items = new List<SavedQuestion>();
+
+        for (var index = 0; index < Items.Count; index++)
+        {
+            var item = Items[index];
+            var question = item.Question.Trim();
+            var answer = item.Answer.Trim();
+            var wrong = item.WrongAnswers
+                .Select(entry => entry.Text.Trim())
+                .Where(text => text.Length > 0 && !text.Equals(answer, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            // Rows left completely empty are ignored.
+            if (question.Length == 0 && answer.Length == 0 && wrong.Count == 0)
+            {
+                continue;
+            }
+
+            if (question.Length == 0 || answer.Length == 0)
+            {
+                StatusMessage = IsMultipleChoice
+                    ? $"{label} {index + 1} needs both a question and a correct answer."
+                    : $"{label} {index + 1} needs both a term and a definition.";
+                return null;
+            }
+
+            if (IsMultipleChoice && wrong.Count < QuizLimits.MinWrongAnswers)
+            {
+                StatusMessage = $"{label} {index + 1} needs at least one wrong answer.";
+                return null;
+            }
+
+            items.Add(new SavedQuestion
+            {
+                Question = question,
+                Answer = answer,
+                WrongAnswers = IsMultipleChoice ? wrong : new List<string>()
+            });
+        }
+
+        if (items.Count < MinItems)
+        {
+            StatusMessage = $"Add at least {Plural(MinItems)} to save this quiz.";
+            return null;
+        }
+
+        return new SavedQuiz
+        {
+            Id = quizId ?? Guid.NewGuid().ToString("N"),
+            Title = title,
+            Mode = Mode,
+            Items = items
+        };
+    }
+
+    [RelayCommand]
+    private async Task Save()
+    {
+        if (IsBusy) return;
+        var quiz = BuildQuiz();
+        if (quiz is null) return;
+
+        try
+        {
+            IsBusy = true;
+            await store.SaveAsync(quiz);
+            await Shell.Current.GoToAsync("..");
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"Could not save the quiz: {exception.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveAndPlay()
+    {
+        if (IsBusy) return;
+        var quiz = BuildQuiz();
+        if (quiz is null) return;
+
+        try
+        {
+            IsBusy = true;
+            await store.SaveAsync(quiz);
+            store.PendingPlayId = quiz.Id;
+            await Shell.Current.GoToAsync(Mode == QuizMode.BlockBlast ? "//blockblast" : "//multiplechoice");
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"Could not save the quiz: {exception.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private Task Cancel() => Shell.Current.GoToAsync("..");
+}
+
 </code>
 
 ViewModels\QuizEntryViewModel.cs:
@@ -2503,6 +4091,1175 @@ public partial class QuizEntryViewModel : ObservableObject
     [ObservableProperty]
     private string definition = string.Empty;
 }
+</code>
+
+ViewModels\QuizLibraryViewModel.cs:
+<code>
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using SnapBlast.Models;
+using SnapBlast.Services;
+
+namespace SnapBlast.ViewModels;
+
+/// <summary>One saved quiz in the "My quizzes" list.</summary>
+public partial class SavedQuizItemViewModel : ObservableObject
+{
+    private readonly Func<SavedQuizItemViewModel, Task> play;
+    private readonly Func<SavedQuizItemViewModel, Task> edit;
+    private readonly Func<SavedQuizItemViewModel, Task> delete;
+
+    public SavedQuizItemViewModel(
+        SavedQuiz quiz,
+        Func<SavedQuizItemViewModel, Task> play,
+        Func<SavedQuizItemViewModel, Task> edit,
+        Func<SavedQuizItemViewModel, Task> delete)
+    {
+        this.play = play;
+        this.edit = edit;
+        this.delete = delete;
+
+        Id = quiz.Id;
+        Title = quiz.Title;
+        var count = quiz.Items.Count;
+        var unit = quiz.Mode == QuizMode.BlockBlast ? "pair" : "question";
+        Subtitle = $"{count} {unit}{(count == 1 ? string.Empty : "s")} • edited {quiz.UpdatedUtc.ToLocalTime():MMM d, yyyy}";
+    }
+
+    public string Id { get; }
+    public string Title { get; }
+    public string Subtitle { get; }
+
+    [RelayCommand]
+    private Task Play() => play(this);
+
+    [RelayCommand]
+    private Task Edit() => edit(this);
+
+    [RelayCommand]
+    private Task Delete() => delete(this);
+}
+
+/// <summary>
+/// Lists the saved quizzes for one game mode. Navigate with: quizlibrary?mode=BlockBlast
+/// </summary>
+public partial class QuizLibraryViewModel : ObservableObject, IQueryAttributable
+{
+    private readonly LocalQuizStore store;
+
+    public QuizLibraryViewModel(LocalQuizStore store)
+    {
+        this.store = store;
+    }
+
+    public ObservableCollection<SavedQuizItemViewModel> Quizzes { get; } = [];
+
+    public QuizMode Mode { get; private set; } = QuizMode.BlockBlast;
+
+    public string PageTitle => Mode == QuizMode.BlockBlast ? "My Block Blast quizzes" : "My multiple choice quizzes";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatus))]
+    private string statusMessage = string.Empty;
+
+    public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+
+    public void ApplyQueryAttributes(IDictionary<string, object> query)
+    {
+        if (query.TryGetValue("mode", out var value) && Enum.TryParse<QuizMode>(value?.ToString(), out var mode))
+        {
+            Mode = mode;
+            OnPropertyChanged(nameof(PageTitle));
+            _ = LoadAsync();
+        }
+    }
+
+    /// <summary>Called every time the page appears, so edits made in the editor show up straight away.</summary>
+    public async Task LoadAsync()
+    {
+        var mode = Mode;
+        try
+        {
+            var saved = await store.GetAllAsync(mode);
+            if (mode != Mode)
+            {
+                return; // the mode changed while loading; a newer load is running
+            }
+
+            Quizzes.Clear();
+            foreach (var quiz in saved)
+            {
+                Quizzes.Add(new SavedQuizItemViewModel(quiz, PlayAsync, EditAsync, DeleteAsync));
+            }
+
+            StatusMessage = string.Empty;
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"Could not load your quizzes: {exception.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private Task CreateQuiz() => Shell.Current.GoToAsync($"quizeditor?mode={Mode}");
+
+    [RelayCommand]
+    private Task Back() => Shell.Current.GoToAsync("..");
+
+    private Task PlayAsync(SavedQuizItemViewModel item)
+    {
+        // The game page picks this up in OnAppearing.
+        store.PendingPlayId = item.Id;
+        return Shell.Current.GoToAsync(Mode == QuizMode.BlockBlast ? "//blockblast" : "//multiplechoice");
+    }
+
+    private Task EditAsync(SavedQuizItemViewModel item) =>
+        Shell.Current.GoToAsync($"quizeditor?mode={Mode}&id={item.Id}");
+
+    private async Task DeleteAsync(SavedQuizItemViewModel item)
+    {
+        var confirmed = await Shell.Current.DisplayAlert(
+            "Delete quiz",
+            $"Delete \"{item.Title}\"? This can't be undone.",
+            "Delete",
+            "Cancel");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        try
+        {
+            await store.DeleteAsync(item.Id);
+            Quizzes.Remove(item);
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"Could not delete the quiz: {exception.Message}";
+        }
+    }
+}
+
+</code>
+
+Views\BlastPlayView.cs:
+<code>
+using Microsoft.Maui.Dispatching;
+using SnapBlast.Game;
+using SnapBlast.Models;
+
+namespace SnapBlast.Views;
+
+public sealed class BlastDropEventArgs(BlastPiece piece, int row, int column) : EventArgs
+{
+    public BlastPiece Piece { get; } = piece;
+    public int Row { get; } = row;
+    public int Column { get; } = column;
+}
+
+/// <summary>
+/// Draws the 8x8 board, the tray of three pieces and all the effects, and handles dragging.
+/// Full-length text is shown in the page's reading panel (see PieceInspected), because text inside
+/// irregular block shapes can only ever be a short preview.
+/// </summary>
+public sealed class BlastPlayView : GraphicsView
+{
+    private const float TrayRowHeight = 58f;
+    private const float TrayGap = 6f;
+    private const float DyingDuration = 0.45f;
+    private const float LineFlashDuration = 0.5f;
+
+    private static readonly Color BoardBackground = Color.FromArgb("#E8DFF5");
+    private static readonly Color EmptyCell = Color.FromArgb("#D8CDE8");
+    private static readonly Color Ink = Color.FromArgb("#172033");
+    private static readonly Color Gold = Color.FromArgb("#FFC93C");
+    private static readonly Color Danger = Color.FromArgb("#E5484D");
+    private static readonly Color QuestionStroke = Color.FromArgb("#8F74D0");
+    private static readonly Color AnswerStroke = Color.FromArgb("#5AAE8F");
+    private static readonly Color JunkFill = Color.FromArgb("#CFCFD8");
+    private static readonly Color JunkStroke = Color.FromArgb("#8A8A98");
+    private static readonly Color InvalidFill = Color.FromArgb("#F4B6B6");
+    private static readonly Color InvalidStroke = Color.FromArgb("#D64545");
+
+    private static readonly Color[] QuestionFills =
+    {
+        Color.FromArgb("#D9CDF7"), Color.FromArgb("#CDBFF3"), Color.FromArgb("#E4D9FB"), Color.FromArgb("#D3C5F6")
+    };
+
+    private static readonly Color[] AnswerFills =
+    {
+        Color.FromArgb("#C9EBDD"), Color.FromArgb("#BCE4D3"), Color.FromArgb("#D8F2E7"), Color.FromArgb("#C2E9D8")
+    };
+
+    private static readonly Color[] ConfettiColors =
+    {
+        Color.FromArgb("#FFC93C"), Color.FromArgb("#7654D6"), Color.FromArgb("#329B61"),
+        Color.FromArgb("#FF7AA2"), Color.FromArgb("#4DA8DA")
+    };
+
+    private readonly Random rng = new();
+    private readonly bool isTouchDevice;
+
+    // Dragging
+    private BlastPiece? dragging;
+    private float dragX;
+    private float dragY;
+    private bool ghostActive;
+    private bool ghostValid;
+    private int ghostRow;
+    private int ghostColumn;
+    private readonly List<BlastPiece> ghostTouched = [];
+    private BlastPiece? inspected;
+
+    // Effects
+    private readonly List<Particle> particles = [];
+    private readonly List<Popup> popups = [];
+    private readonly List<Dying> dying = [];
+    private readonly List<LineFlash> lineFlashes = [];
+    private readonly List<PieceFlash> pieceFlashes = [];
+    private float shakeLeft;
+    private float shakeTotal = 1f;
+    private float shakePower;
+    private IDispatcherTimer? timer;
+    private DateTime lastTick;
+
+    public static readonly BindableProperty EngineProperty = BindableProperty.Create(
+        nameof(Engine), typeof(BlastEngine), typeof(BlastPlayView), propertyChanged: OnEngineChanged);
+
+    public BlastPlayView()
+    {
+        isTouchDevice = DeviceInfo.Current.Platform == DevicePlatform.Android
+                        || DeviceInfo.Current.Platform == DevicePlatform.iOS;
+        Drawable = new BlastDrawable(this);
+        BackgroundColor = Colors.Transparent;
+        StartInteraction += OnStartInteraction;
+        DragInteraction += OnDragInteraction;
+        EndInteraction += OnEndInteraction;
+        CancelInteraction += OnCancelInteraction;
+    }
+
+    public event EventHandler<BlastDropEventArgs>? PieceDropped;
+    public event EventHandler? DropRejected;
+
+    /// <summary>Raised when the player touches a tray piece or a piece on the board, so the page can show its full text.</summary>
+    public event Action<BlastPiece>? PieceInspected;
+
+    public BlastEngine? Engine
+    {
+        get => (BlastEngine?)GetValue(EngineProperty);
+        set => SetValue(EngineProperty, value);
+    }
+
+    public void Refresh() => Invalidate();
+
+    private static void OnEngineChanged(BindableObject bindable, object oldValue, object newValue) =>
+        ((BlastPlayView)bindable).Invalidate();
+
+    // Fingers cover the piece, so on touch screens the piece floats above the fingertip.
+    private float AimOffset => isTouchDevice ? 60f : 0f;
+
+    // ---------- Layout ----------
+
+    private (RectF Board, float Cell) GetBoard()
+    {
+        var width = (float)Width;
+        var height = (float)Height;
+        var trayHeight = BlastEngine.TraySize * (TrayRowHeight + TrayGap);
+        var size = MathF.Min(MathF.Min(width - 16f, height - trayHeight - 34f), 440f);
+        size = MathF.Max(size, 160f);
+        var board = new RectF((width - size) / 2f, 8f, size, size);
+        return (board, size / BlastEngine.BoardSize);
+    }
+
+    private RectF GetTrayRowRect(int slot)
+    {
+        var (board, _) = GetBoard();
+        var top = board.Bottom + 30f;
+        return new RectF(8f, top + slot * (TrayRowHeight + TrayGap), (float)Width - 16f, TrayRowHeight);
+    }
+
+    private bool TryGetBoardCell(PointF point, out int row, out int column)
+    {
+        var (board, cell) = GetBoard();
+        column = (int)MathF.Floor((point.X - board.Left) / cell);
+        row = (int)MathF.Floor((point.Y - board.Top) / cell);
+        return board.Contains(point) && row is >= 0 and < BlastEngine.BoardSize && column is >= 0 and < BlastEngine.BoardSize;
+    }
+
+    // ---------- Input ----------
+
+    private void OnStartInteraction(object? sender, TouchEventArgs e)
+    {
+        if (Engine is null || e.Touches.Length == 0)
+        {
+            return;
+        }
+
+        var point = e.Touches[0];
+
+        for (var slot = 0; slot < BlastEngine.TraySize; slot++)
+        {
+            var piece = Engine.Tray[slot];
+            if (piece is not null && GetTrayRowRect(slot).Contains(point))
+            {
+                dragging = piece;
+                dragX = point.X;
+                dragY = point.Y;
+                inspected = null;
+                PieceInspected?.Invoke(piece);
+                UpdateGhost(point);
+                return;
+            }
+        }
+
+        if (TryGetBoardCell(point, out var row, out var column) && Engine.GetPieceAt(row, column) is { } placed)
+        {
+            inspected = placed;
+            PieceInspected?.Invoke(placed);
+            Invalidate();
+        }
+    }
+
+    private void OnDragInteraction(object? sender, TouchEventArgs e)
+    {
+        if (dragging is null || e.Touches.Length == 0)
+        {
+            return;
+        }
+
+        var point = e.Touches[0];
+        dragX = point.X;
+        dragY = point.Y;
+        UpdateGhost(point);
+    }
+
+    private void OnEndInteraction(object? sender, TouchEventArgs e)
+    {
+        if (dragging is null)
+        {
+            return;
+        }
+
+        var piece = dragging;
+        var dropped = ghostActive && ghostValid;
+        var rejected = ghostActive && !ghostValid;
+        var row = ghostRow;
+        var column = ghostColumn;
+
+        dragging = null;
+        ghostActive = false;
+        ghostValid = false;
+        ghostTouched.Clear();
+        Invalidate();
+
+        if (dropped)
+        {
+            PieceDropped?.Invoke(this, new BlastDropEventArgs(piece, row, column));
+        }
+        else if (rejected)
+        {
+            DropRejected?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void OnCancelInteraction(object? sender, EventArgs e)
+    {
+        dragging = null;
+        ghostActive = false;
+        ghostValid = false;
+        ghostTouched.Clear();
+        Invalidate();
+    }
+
+    private void UpdateGhost(PointF point)
+    {
+        ghostActive = false;
+        ghostValid = false;
+        ghostTouched.Clear();
+
+        if (dragging is not null && Engine is not null)
+        {
+            var (board, cell) = GetBoard();
+            var aimX = point.X;
+            var aimY = point.Y - AimOffset;
+
+            // Only snap to the board when the piece is over it.
+            if (aimX > board.Left - cell && aimX < board.Right + cell && aimY > board.Top - cell && aimY < board.Bottom + cell)
+            {
+                ghostColumn = (int)MathF.Round((aimX - board.Left) / cell - dragging.Width / 2f);
+                ghostRow = (int)MathF.Round((aimY - board.Top) / cell - dragging.Height / 2f);
+                ghostActive = true;
+                ghostValid = Engine.CanPlace(dragging, ghostRow, ghostColumn);
+                if (ghostValid)
+                {
+                    ghostTouched.AddRange(Engine.GetTouchedPieces(dragging, ghostRow, ghostColumn));
+                }
+            }
+        }
+
+        Invalidate();
+    }
+
+    // ---------- Effects ----------
+
+    /// <summary>Plays the clear / match / wrong-match effects for a move the engine just resolved.</summary>
+    public void PlayEffects(BlastPlaceResult result)
+    {
+        if (Width <= 0 || Height <= 0 || result.Placed is null)
+        {
+            return;
+        }
+
+        var (board, cell) = GetBoard();
+        var lineCount = result.ClearedRows.Count + result.ClearedColumns.Count;
+
+        foreach (var piece in result.LinkedPieces)
+        {
+            AddDying(piece, board, cell, Gold, 6);
+        }
+
+        foreach (var piece in result.BlastedPieces)
+        {
+            AddDying(piece, board, cell, Colors.White, 4);
+        }
+
+        foreach (var row in result.ClearedRows)
+        {
+            lineFlashes.Add(new LineFlash { IsRow = true, Index = row });
+        }
+
+        foreach (var column in result.ClearedColumns)
+        {
+            lineFlashes.Add(new LineFlash { IsRow = false, Index = column });
+        }
+
+        // Every placement gets a quick "pop" so the board feels responsive.
+        if (result.Placed.IsPlaced)
+        {
+            pieceFlashes.Add(new PieceFlash
+            {
+                Piece = result.Placed,
+                Color = result.WrongMatch ? Danger : Colors.White,
+                Duration = result.WrongMatch ? 0.6f : 0.25f
+            });
+        }
+
+        var centerX = board.Left + board.Width / 2f;
+        var centerY = board.Top + board.Height * 0.42f;
+
+        if (!string.IsNullOrEmpty(result.Headline))
+        {
+            popups.Add(new Popup
+            {
+                Text = result.Headline,
+                X = centerX,
+                Y = centerY,
+                Duration = 1.1f,
+                Size = result.WrongMatch ? 30f : 36f,
+                Color = result.WrongMatch ? Danger : Gold
+            });
+        }
+
+        if (result.Streak >= 2 && !result.WrongMatch)
+        {
+            popups.Add(new Popup
+            {
+                Text = $"COMBO ×{result.Streak}",
+                X = centerX,
+                Y = centerY + 42f,
+                Duration = 1.2f,
+                Size = 22f,
+                Color = Color.FromArgb("#FF7AA2")
+            });
+        }
+
+        if (result.PointsGained != 0)
+        {
+            popups.Add(new Popup
+            {
+                Text = result.PointsGained > 0 ? $"+{result.PointsGained}" : result.PointsGained.ToString(),
+                X = board.Left + (result.Placed.Column + result.Placed.Width / 2f) * cell,
+                Y = board.Top + (result.Placed.Row + result.Placed.Height / 2f) * cell,
+                Duration = 0.9f,
+                Size = 20f,
+                Color = result.PointsGained > 0 ? Colors.White : Danger
+            });
+        }
+
+        if (result.PerfectClear)
+        {
+            SpawnConfetti(board);
+            Shake(10f, 0.5f);
+            TryHaptic(HapticFeedbackType.LongPress);
+        }
+        else if (result.WrongMatch)
+        {
+            Shake(9f, 0.35f);
+            TryHaptic(HapticFeedbackType.LongPress);
+        }
+        else if (lineCount > 0)
+        {
+            Shake(3f + 3f * lineCount, 0.25f + 0.06f * lineCount);
+            TryHaptic(lineCount > 1 ? HapticFeedbackType.LongPress : HapticFeedbackType.Click);
+        }
+        else if (result.LinkedPieces.Count > 0)
+        {
+            Shake(3f, 0.2f);
+            TryHaptic(HapticFeedbackType.Click);
+        }
+
+        EnsureTimer();
+    }
+
+    private void AddDying(BlastPiece piece, RectF board, float cell, Color flash, int burst)
+    {
+        dying.Add(new Dying { Piece = piece, Flash = flash });
+        var (fill, _, _) = PaletteFor(piece);
+        foreach (var gridCell in piece.Cells)
+        {
+            SpawnBurst(
+                board.Left + (gridCell.Column + 0.5f) * cell,
+                board.Top + (gridCell.Row + 0.5f) * cell,
+                fill,
+                burst,
+                260f);
+        }
+    }
+
+    private void SpawnBurst(float x, float y, Color color, int count, float speed)
+    {
+        for (var i = 0; i < count && particles.Count < 600; i++)
+        {
+            var angle = rng.NextSingle() * MathF.PI * 2f;
+            var velocity = speed * (0.35f + rng.NextSingle() * 0.65f);
+            var life = 0.45f + rng.NextSingle() * 0.5f;
+            particles.Add(new Particle
+            {
+                X = x,
+                Y = y,
+                Vx = MathF.Cos(angle) * velocity,
+                Vy = MathF.Sin(angle) * velocity - 80f,
+                Life = life,
+                MaxLife = life,
+                Size = 3f + rng.NextSingle() * 5f,
+                Color = rng.Next(4) == 0 ? Gold : color,
+                Square = rng.Next(2) == 0
+            });
+        }
+    }
+
+    private void SpawnConfetti(RectF board)
+    {
+        for (var i = 0; i < 140 && particles.Count < 600; i++)
+        {
+            var life = 1.2f + rng.NextSingle() * 0.9f;
+            particles.Add(new Particle
+            {
+                X = board.Left + rng.NextSingle() * board.Width,
+                Y = board.Top + rng.NextSingle() * board.Height * 0.3f,
+                Vx = (rng.NextSingle() - 0.5f) * 220f,
+                Vy = rng.NextSingle() * 160f - 120f,
+                Life = life,
+                MaxLife = life,
+                Size = 4f + rng.NextSingle() * 5f,
+                Color = ConfettiColors[rng.Next(ConfettiColors.Length)],
+                Square = true
+            });
+        }
+    }
+
+    private void Shake(float power, float duration)
+    {
+        if (power >= shakePower * (shakeLeft / shakeTotal))
+        {
+            shakePower = power;
+            shakeLeft = duration;
+            shakeTotal = duration;
+        }
+    }
+
+    private static void TryHaptic(HapticFeedbackType type)
+    {
+        try
+        {
+            HapticFeedback.Default.Perform(type);
+        }
+        catch (Exception)
+        {
+            // Not supported on this device (for example Windows). Ignore.
+        }
+    }
+
+    private void EnsureTimer()
+    {
+        if (Dispatcher is null)
+        {
+            return;
+        }
+
+        if (timer is null)
+        {
+            timer = Dispatcher.CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(16);
+            timer.Tick += OnTick;
+        }
+
+        if (!timer.IsRunning)
+        {
+            lastTick = DateTime.UtcNow;
+            timer.Start();
+        }
+    }
+
+    private void OnTick(object? sender, EventArgs e)
+    {
+        var now = DateTime.UtcNow;
+        var dt = MathF.Min((float)(now - lastTick).TotalSeconds, 0.05f);
+        lastTick = now;
+
+        Step(dt);
+        Invalidate();
+
+        if (!HasActiveEffects)
+        {
+            timer?.Stop();
+        }
+    }
+
+    private bool HasActiveEffects =>
+        particles.Count + popups.Count + dying.Count + lineFlashes.Count + pieceFlashes.Count > 0 || shakeLeft > 0f;
+
+    private void Step(float dt)
+    {
+        for (var i = particles.Count - 1; i >= 0; i--)
+        {
+            var particle = particles[i];
+            particle.Life -= dt;
+            if (particle.Life <= 0f)
+            {
+                particles.RemoveAt(i);
+                continue;
+            }
+
+            particle.Vy += 900f * dt;
+            particle.X += particle.Vx * dt;
+            particle.Y += particle.Vy * dt;
+        }
+
+        for (var i = popups.Count - 1; i >= 0; i--)
+        {
+            popups[i].Age += dt;
+            if (popups[i].Age >= popups[i].Duration)
+            {
+                popups.RemoveAt(i);
+            }
+        }
+
+        for (var i = dying.Count - 1; i >= 0; i--)
+        {
+            dying[i].Age += dt;
+            if (dying[i].Age >= DyingDuration)
+            {
+                dying.RemoveAt(i);
+            }
+        }
+
+        for (var i = lineFlashes.Count - 1; i >= 0; i--)
+        {
+            lineFlashes[i].Age += dt;
+            if (lineFlashes[i].Age >= LineFlashDuration)
+            {
+                lineFlashes.RemoveAt(i);
+            }
+        }
+
+        for (var i = pieceFlashes.Count - 1; i >= 0; i--)
+        {
+            pieceFlashes[i].Age += dt;
+            if (pieceFlashes[i].Age >= pieceFlashes[i].Duration)
+            {
+                pieceFlashes.RemoveAt(i);
+            }
+        }
+
+        shakeLeft = MathF.Max(0f, shakeLeft - dt);
+    }
+
+    private void ApplyShake(ICanvas canvas)
+    {
+        if (shakeLeft <= 0f)
+        {
+            return;
+        }
+
+        var magnitude = shakePower * (shakeLeft / shakeTotal);
+        canvas.Translate((rng.NextSingle() * 2f - 1f) * magnitude, (rng.NextSingle() * 2f - 1f) * magnitude);
+    }
+
+    private sealed class Particle
+    {
+        public float X, Y, Vx, Vy, Life, MaxLife, Size;
+        public Color Color = Colors.White;
+        public bool Square;
+    }
+
+    private sealed class Popup
+    {
+        public string Text = string.Empty;
+        public float X, Y, Age, Duration, Size;
+        public Color Color = Colors.White;
+    }
+
+    private sealed class Dying
+    {
+        public BlastPiece Piece = null!;
+        public float Age;
+        public Color Flash = Colors.White;
+    }
+
+    private sealed class LineFlash
+    {
+        public bool IsRow;
+        public int Index;
+        public float Age;
+    }
+
+    private sealed class PieceFlash
+    {
+        public BlastPiece Piece = null!;
+        public Color Color = Colors.White;
+        public float Age;
+        public float Duration;
+    }
+
+    // ---------- Drawing helpers ----------
+
+    private static (Color Fill, Color Stroke, Color Text) PaletteFor(BlastPiece piece)
+    {
+        if (piece.IsJunk)
+        {
+            return (JunkFill, JunkStroke, Ink);
+        }
+
+        return piece.IsQuestion
+            ? (QuestionFills[piece.Shade % QuestionFills.Length], QuestionStroke, Ink)
+            : (AnswerFills[piece.Shade % AnswerFills.Length], AnswerStroke, Ink);
+    }
+
+    private static Color Mix(Color a, Color b, float t) =>
+        new(a.Red + (b.Red - a.Red) * t,
+            a.Green + (b.Green - a.Green) * t,
+            a.Blue + (b.Blue - a.Blue) * t,
+            a.Alpha + (b.Alpha - a.Alpha) * t);
+
+    /// <summary>Fills a piece as ONE connected shape (no seams) with an outline around its outer edge only.</summary>
+    private static void DrawShape(ICanvas canvas, BlastPiece piece, float x, float y, float cell, Color fill, Color stroke, float scale = 1f)
+    {
+        var size = cell * scale;
+        var left = x + piece.Width * cell / 2f - piece.Width * size / 2f;
+        var top = y + piece.Height * cell / 2f - piece.Height * size / 2f;
+
+        canvas.FillColor = fill;
+        foreach (var c in piece.Shape)
+        {
+            canvas.FillRectangle(left + c.Column * size, top + c.Row * size, size + 0.6f, size + 0.6f);
+        }
+
+        DrawEdges(canvas, piece, left, top, size, stroke, MathF.Max(1.5f, size / 12f));
+    }
+
+    private static void DrawEdges(ICanvas canvas, BlastPiece piece, float left, float top, float size, Color color, float strokeSize)
+    {
+        canvas.StrokeColor = color;
+        canvas.StrokeSize = strokeSize;
+        foreach (var c in piece.Shape)
+        {
+            var x = left + c.Column * size;
+            var y = top + c.Row * size;
+            if (!piece.HasCell(c.Row - 1, c.Column)) canvas.DrawLine(x, y, x + size, y);
+            if (!piece.HasCell(c.Row + 1, c.Column)) canvas.DrawLine(x, y + size, x + size, y + size);
+            if (!piece.HasCell(c.Row, c.Column - 1)) canvas.DrawLine(x, y, x, y + size);
+            if (!piece.HasCell(c.Row, c.Column + 1)) canvas.DrawLine(x + size, y, x + size, y + size);
+        }
+    }
+
+    private static int EstimateLines(string text, int charsPerLine)
+    {
+        var lines = 1;
+        var current = 0;
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (current == 0)
+            {
+                current = word.Length;
+            }
+            else if (current + 1 + word.Length <= charsPerLine)
+            {
+                current += 1 + word.Length;
+            }
+            else
+            {
+                lines++;
+                current = word.Length;
+            }
+
+            while (current > charsPerLine)
+            {
+                lines++;
+                current -= charsPerLine;
+            }
+        }
+
+        return lines;
+    }
+
+    /// <summary>Picks the largest font that fits the box; if even the smallest does not, shortens the text with an ellipsis.</summary>
+    private static void DrawFittedText(ICanvas canvas, string text, float x, float y, float width, float height, Color color, float maxFont, float minFont)
+    {
+        var size = maxFont;
+        var shown = text;
+
+        while (true)
+        {
+            var charsPerLine = Math.Max(1, (int)(width / (size * 0.52f)));
+            var lines = (int)(height / (size * 1.25f));
+
+            if (lines >= 1 && EstimateLines(text, charsPerLine) <= lines)
+            {
+                break;
+            }
+
+            if (size <= minFont)
+            {
+                var limit = charsPerLine * Math.Max(1, lines);
+                shown = text.Length <= limit ? text : text[..Math.Max(1, limit - 1)].TrimEnd() + "…";
+                break;
+            }
+
+            size -= 0.5f;
+        }
+
+        canvas.FontColor = color;
+        canvas.FontSize = size;
+        canvas.DrawString(shown, x, y, width, height, HorizontalAlignment.Center, VerticalAlignment.Center);
+    }
+
+    // ---------- Drawable ----------
+
+    private sealed class BlastDrawable(BlastPlayView owner) : IDrawable
+    {
+        public void Draw(ICanvas canvas, RectF dirtyRect)
+        {
+            if (owner.Width <= 0 || owner.Height <= 0)
+            {
+                return;
+            }
+
+            var (board, cell) = owner.GetBoard();
+
+            canvas.SaveState();
+            owner.ApplyShake(canvas);
+            DrawBoardBase(canvas, board, cell);
+            DrawPlacedPieces(canvas, board, cell);
+            DrawPieceFlashes(canvas, board, cell);
+            DrawLineFlashes(canvas, board, cell);
+            DrawDyingPieces(canvas, board, cell);
+            DrawGhost(canvas, board, cell);
+            canvas.RestoreState();
+
+            DrawTray(canvas, board);
+            DrawFloatingPiece(canvas, cell);
+            DrawParticles(canvas);
+            DrawPopups(canvas);
+        }
+
+        private void DrawBoardBase(ICanvas canvas, RectF board, float cell)
+        {
+            canvas.FillColor = BoardBackground;
+            canvas.FillRoundedRectangle(board.Left - 4f, board.Top - 4f, board.Width + 8f, board.Height + 8f, 16f);
+
+            canvas.FillColor = EmptyCell;
+            for (var row = 0; row < BlastEngine.BoardSize; row++)
+            {
+                for (var column = 0; column < BlastEngine.BoardSize; column++)
+                {
+                    canvas.FillRoundedRectangle(
+                        board.Left + column * cell + 1.5f,
+                        board.Top + row * cell + 1.5f,
+                        cell - 3f,
+                        cell - 3f,
+                        4f);
+                }
+            }
+        }
+
+        private void DrawPlacedPieces(ICanvas canvas, RectF board, float cell)
+        {
+            if (owner.Engine is null)
+            {
+                return;
+            }
+
+            foreach (var piece in owner.Engine.BoardPieces)
+            {
+                var (fill, stroke, textColor) = PaletteFor(piece);
+                var x = board.Left + piece.Column * cell;
+                var y = board.Top + piece.Row * cell;
+                DrawShape(canvas, piece, x, y, cell, fill, stroke);
+
+                // Short preview of the text in the largest rectangle of the shape. The full text is in the reading panel.
+                var region = piece.TextRegion;
+                DrawFittedText(
+                    canvas,
+                    piece.IsJunk ? "✗" : piece.Text,
+                    board.Left + (piece.Column + region.Column) * cell + 3f,
+                    board.Top + (piece.Row + region.Row) * cell + 2f,
+                    region.Width * cell - 6f,
+                    region.Height * cell - 4f,
+                    textColor,
+                    piece.IsJunk ? 22f : 13f,
+                    7f);
+
+                if (ReferenceEquals(piece, owner.inspected))
+                {
+                    DrawEdges(canvas, piece, x, y, cell, Gold, 4f);
+                }
+            }
+        }
+
+        private void DrawPieceFlashes(ICanvas canvas, RectF board, float cell)
+        {
+            foreach (var flash in owner.pieceFlashes)
+            {
+                var alpha = 0.7f * (1f - flash.Age / flash.Duration);
+                canvas.FillColor = flash.Color.WithAlpha(alpha);
+                foreach (var gridCell in flash.Piece.Cells)
+                {
+                    canvas.FillRectangle(board.Left + gridCell.Column * cell, board.Top + gridCell.Row * cell, cell, cell);
+                }
+            }
+        }
+
+        private void DrawLineFlashes(ICanvas canvas, RectF board, float cell)
+        {
+            foreach (var flash in owner.lineFlashes)
+            {
+                var t = flash.Age / LineFlashDuration;
+                var alpha = 0.85f * (1f - t);
+                var grow = 1f + t * 0.6f;
+                var thickness = cell * grow;
+
+                canvas.FillColor = Gold.WithAlpha(alpha);
+                if (flash.IsRow)
+                {
+                    var centerY = board.Top + (flash.Index + 0.5f) * cell;
+                    canvas.FillRectangle(board.Left, centerY - thickness / 2f, board.Width, thickness);
+                }
+                else
+                {
+                    var centerX = board.Left + (flash.Index + 0.5f) * cell;
+                    canvas.FillRectangle(centerX - thickness / 2f, board.Top, thickness, board.Height);
+                }
+            }
+        }
+
+        private void DrawDyingPieces(ICanvas canvas, RectF board, float cell)
+        {
+            foreach (var item in owner.dying)
+            {
+                var t = item.Age / DyingDuration;
+                float scale;
+                float alpha;
+                if (t < 0.2f)
+                {
+                    scale = 1f + 0.15f * (t / 0.2f); // swell
+                    alpha = 1f;
+                }
+                else
+                {
+                    var shrink = (t - 0.2f) / 0.8f;
+                    scale = 1.15f * (1f - shrink * shrink); // then collapse
+                    alpha = 1f - shrink;
+                }
+
+                var (fill, _, _) = PaletteFor(item.Piece);
+                var color = Mix(fill, item.Flash, 0.85f);
+                canvas.Alpha = alpha;
+                DrawShape(
+                    canvas,
+                    item.Piece,
+                    board.Left + item.Piece.Column * cell,
+                    board.Top + item.Piece.Row * cell,
+                    cell,
+                    color,
+                    Colors.White,
+                    MathF.Max(0.01f, scale));
+                canvas.Alpha = 1f;
+            }
+        }
+
+        private void DrawGhost(ICanvas canvas, RectF board, float cell)
+        {
+            if (owner.dragging is not { } piece || !owner.ghostActive || owner.Engine is null)
+            {
+                return;
+            }
+
+            if (owner.ghostValid)
+            {
+                // Block Blast's signature hint: rows and columns this drop would complete glow.
+                var (rows, columns) = owner.Engine.PreviewLines(piece, owner.ghostRow, owner.ghostColumn);
+                canvas.FillColor = Gold.WithAlpha(0.4f);
+                foreach (var row in rows)
+                {
+                    canvas.FillRoundedRectangle(board.Left, board.Top + row * cell, board.Width, cell, 6f);
+                }
+
+                foreach (var column in columns)
+                {
+                    canvas.FillRoundedRectangle(board.Left + column * cell, board.Top, cell, board.Height, 6f);
+                }
+
+                // Outline everything the piece would touch. It shows contact, not whether it is the right match.
+                foreach (var touched in owner.ghostTouched)
+                {
+                    DrawEdges(canvas, touched, board.Left + touched.Column * cell, board.Top + touched.Row * cell, cell, Color.FromArgb("#FF9F1C"), 4f);
+                }
+            }
+
+            var (fill, stroke, _) = owner.ghostValid ? PaletteFor(piece) : (InvalidFill, InvalidStroke, Ink);
+            canvas.Alpha = 0.65f;
+            DrawShape(canvas, piece, board.Left + owner.ghostColumn * cell, board.Top + owner.ghostRow * cell, cell, fill, stroke);
+            canvas.Alpha = 1f;
+        }
+
+        private void DrawTray(ICanvas canvas, RectF board)
+        {
+            canvas.FontColor = Color.FromArgb("#554A5B");
+            canvas.FontSize = 12f;
+            canvas.DrawString(
+                "Drag a piece onto the board. Tap a piece to read it in full.",
+                8f,
+                board.Bottom + 8f,
+                (float)owner.Width - 16f,
+                18f,
+                HorizontalAlignment.Center,
+                VerticalAlignment.Center);
+
+            for (var slot = 0; slot < BlastEngine.TraySize; slot++)
+            {
+                var rect = owner.GetTrayRowRect(slot);
+                var piece = owner.Engine?.Tray[slot];
+
+                if (piece is null)
+                {
+                    canvas.FillColor = Colors.White.WithAlpha(0.35f);
+                    canvas.FillRoundedRectangle(rect.Left, rect.Top, rect.Width, rect.Height, 12f);
+                    continue;
+                }
+
+                var (fill, stroke, textColor) = PaletteFor(piece);
+                var beingDragged = ReferenceEquals(piece, owner.dragging);
+                canvas.Alpha = beingDragged ? 0.4f : 1f;
+
+                canvas.FillColor = Mix(fill, Colors.White, 0.55f);
+                canvas.FillRoundedRectangle(rect.Left, rect.Top, rect.Width, rect.Height, 12f);
+                canvas.StrokeColor = stroke;
+                canvas.StrokeSize = 2f;
+                canvas.DrawRoundedRectangle(rect.Left, rect.Top, rect.Width, rect.Height, 12f);
+
+                // Shape preview on the left.
+                var boxWidth = 64f;
+                var boxHeight = rect.Height - 12f;
+                var previewCell = MathF.Min(MathF.Min(boxWidth / piece.Width, boxHeight / piece.Height), 18f);
+                var previewX = rect.Left + 8f + (boxWidth - piece.Width * previewCell) / 2f;
+                var previewY = rect.Top + 6f + (boxHeight - piece.Height * previewCell) / 2f;
+                DrawShape(canvas, piece, previewX, previewY, previewCell, fill, stroke);
+
+                // Kind label and as much of the text as fits. Tap the row to read all of it.
+                canvas.FontColor = stroke;
+                canvas.FontSize = 9f;
+                canvas.DrawString(
+                    piece.IsQuestion ? "QUESTION" : "ANSWER",
+                    rect.Left + 80f,
+                    rect.Top + 3f,
+                    rect.Width - 88f,
+                    12f,
+                    HorizontalAlignment.Left,
+                    VerticalAlignment.Center);
+
+                DrawFittedText(
+                    canvas,
+                    piece.Text,
+                    rect.Left + 80f,
+                    rect.Top + 15f,
+                    rect.Width - 88f,
+                    rect.Height - 18f,
+                    textColor,
+                    14f,
+                    8f);
+
+                canvas.Alpha = 1f;
+            }
+        }
+
+        private void DrawFloatingPiece(ICanvas canvas, float cell)
+        {
+            if (owner.dragging is not { } piece)
+            {
+                return;
+            }
+
+            var (fill, stroke, _) = PaletteFor(piece);
+            var x = owner.dragX - piece.Width * cell / 2f;
+            var y = owner.dragY - owner.AimOffset - piece.Height * cell / 2f;
+            canvas.Alpha = owner.ghostActive ? 0.55f : 0.9f;
+            DrawShape(canvas, piece, x, y, cell, fill, stroke);
+            canvas.Alpha = 1f;
+        }
+
+        private void DrawParticles(ICanvas canvas)
+        {
+            foreach (var particle in owner.particles)
+            {
+                var alpha = Math.Clamp(particle.Life / particle.MaxLife, 0f, 1f);
+                canvas.FillColor = particle.Color.WithAlpha(alpha);
+                if (particle.Square)
+                {
+                    canvas.FillRectangle(particle.X - particle.Size / 2f, particle.Y - particle.Size / 2f, particle.Size, particle.Size);
+                }
+                else
+                {
+                    canvas.FillCircle(particle.X, particle.Y, particle.Size / 2f);
+                }
+            }
+        }
+
+        private void DrawPopups(ICanvas canvas)
+        {
+            canvas.Font = Microsoft.Maui.Graphics.Font.DefaultBold;
+            foreach (var popup in owner.popups)
+            {
+                var t = popup.Age / popup.Duration;
+                var alpha = t < 0.12f ? t / 0.12f : t > 0.65f ? 1f - (t - 0.65f) / 0.35f : 1f;
+                alpha = Math.Clamp(alpha, 0f, 1f);
+                var pop = t < 0.2f ? 0.7f + 1.5f * t : 1f;
+                var size = popup.Size * pop;
+                var y = popup.Y - 46f * t;
+
+                canvas.FontSize = size;
+                canvas.FontColor = Colors.Black.WithAlpha(0.35f * alpha);
+                canvas.DrawString(popup.Text, popup.X - 160f + 2f, y - size + 2f, 320f, size * 2f, HorizontalAlignment.Center, VerticalAlignment.Center);
+                canvas.FontColor = popup.Color.WithAlpha(alpha);
+                canvas.DrawString(popup.Text, popup.X - 160f, y - size, 320f, size * 2f, HorizontalAlignment.Center, VerticalAlignment.Center);
+            }
+
+            canvas.Font = Microsoft.Maui.Graphics.Font.Default;
+        }
+    }
+}
+
 </code>
 
 Views\GameModeSelectionPage.xaml.cs:
@@ -2557,12 +5314,23 @@ namespace SnapBlast.Views;
 
 public partial class MultipleChoiceGamePage : ContentPage
 {
+    private readonly MultipleChoiceViewModel viewModel;
+
     public MultipleChoiceGamePage(MultipleChoiceViewModel viewModel)
     {
         InitializeComponent();
+        this.viewModel = viewModel;
         BindingContext = viewModel;
     }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        // Picks up a quiz chosen in "My quizzes" and refreshes the offline state.
+        await viewModel.OnAppearingAsync();
+    }
 }
+
 </code>
 
 Views\PuzzlePlayView.cs:
@@ -2936,6 +5704,23 @@ public sealed class TileDropEventArgs(PuzzleTile tile, int row, int column) : Ev
     public PuzzleTile Tile { get; } = tile;
     public int Row { get; } = row;
     public int Column { get; } = column;
+}
+
+</code>
+
+Views\QuizEditorPage.xaml.cs:
+<code>
+using SnapBlast.ViewModels;
+
+namespace SnapBlast.Views;
+
+public partial class QuizEditorPage : ContentPage
+{
+    public QuizEditorPage(QuizEditorViewModel viewModel)
+    {
+        InitializeComponent();
+        BindingContext = viewModel;
+    }
 }
 
 </code>

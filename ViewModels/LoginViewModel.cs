@@ -55,6 +55,17 @@ public partial class LoginViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task ContinueOffline()
+    {
+        if (IsBusy) return;
+
+        apiClient.EnterOfflineMode();
+        Password = string.Empty;
+        StatusMessage = string.Empty;
+        await Shell.Current.GoToAsync("//gamemode_selection");
+    }
+
+    [RelayCommand]
     private async Task Authenticate()
     {
         if (IsBusy) return;
@@ -83,7 +94,7 @@ public partial class LoginViewModel : ObservableObject
         }
         catch (HttpRequestException exception)
         {
-            StatusMessage = $"Could not reach the API at {ApiSettings.BaseUrl}. {exception.Message}";
+            StatusMessage = $"Could not reach the API at {ApiSettings.BaseUrl}. You can tap Continue offline to play with quizzes saved on this device. ({exception.Message})";
         }
         catch (Exception exception)
         {
@@ -95,3 +106,4 @@ public partial class LoginViewModel : ObservableObject
         }
     }
 }
+

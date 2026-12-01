@@ -1,46 +1,41 @@
-﻿using SnapBlast.ViewModels;
+using SnapBlast.ViewModels;
 
 namespace SnapBlast;
 
 public partial class MainPage : ContentPage
 {
     private readonly MainViewModel viewModel;
+    private readonly Views.BlastPlayView playView;
 
     public MainPage(MainViewModel viewModel)
     {
         InitializeComponent();
         this.viewModel = viewModel;
         BindingContext = viewModel;
+
+        playView = this.FindByName<Views.BlastPlayView>("PlayView");
+        playView.Engine = viewModel.Engine;
+        playView.PieceDropped += (_, e) => viewModel.TryPlacePiece(e.Piece, e.Row, e.Column);
+        playView.DropRejected += (_, _) => viewModel.StatusMessage = "That piece doesn't fit there. Drop it on empty squares.";
+        playView.PieceInspected += piece => viewModel.FocusPiece(piece);
+
+        viewModel.MoveResolved += result => playView.PlayEffects(result);
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        var playView = this.FindByName<Views.PuzzlePlayView>("PlayView");
-        playView.TileDropped += OnTileDropped;
-        playView.TileDropRejected += OnTileDropRejected;
-        UpdateBoard();
+        playView.Refresh();
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        // Picks up a quiz chosen in "My quizzes" and refreshes the offline state.
+        await viewModel.OnAppearingAsync();
     }
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(MainViewModel.BoardVersion) or nameof(MainViewModel.SelectedTileIndex))
+        if (e.PropertyName == nameof(MainViewModel.BoardVersion))
         {
-            UpdateBoard();
+            playView.Refresh();
         }
-    }
-
-    private void UpdateBoard()
-    {
-        var playView = this.FindByName<Views.PuzzlePlayView>("PlayView");
-        playView.Engine = viewModel.Engine;
-        playView.SelectedTileIndex = viewModel.SelectedTileIndex;
-        playView.Refresh();
-    }
-
-    private void OnTileDropped(object? sender, Views.TileDropEventArgs e)
-    {
-        viewModel.TryPlaceTile(e.Tile, e.Row, e.Column);
-    }
-
-    private void OnTileDropRejected(object? sender, EventArgs e)
-    {
-        viewModel.StatusMessage = "That tile does not perfectly fit there, so it was returned to the tray.";
     }
 }

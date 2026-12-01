@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SnapBlast.Models;
 using SnapBlast.Services;
@@ -16,12 +16,15 @@ public enum GameStage
 public partial class MultipleChoiceViewModel : ObservableObject
 {
     private readonly QuizApiClient apiClient;
+    private readonly LocalQuizStore store;
     private List<MultipleChoiceQuestion> questions = [];
     private int currentIndex;
 
-    public MultipleChoiceViewModel(QuizApiClient apiClient)
+    public MultipleChoiceViewModel(QuizApiClient apiClient, LocalQuizStore store)
     {
         this.apiClient = apiClient;
+        this.store = store;
+        IsOnline = !apiClient.IsOffline;
         StatusMessage = "Choose how to build your quiz.";
     }
 
@@ -47,6 +50,9 @@ public partial class MultipleChoiceViewModel : ObservableObject
     [ObservableProperty] private int score;
     [ObservableProperty] private bool isAnswered;
 
+    /// <summary>False in offline mode; bind AI buttons' IsVisible to this.</summary>
+    [ObservableProperty] private bool isOnline = true;
+
     public bool IsSetupVisible => Stage == GameStage.Setup;
     public bool IsPlayingVisible => Stage == GameStage.Playing;
     public bool IsFinishedVisible => Stage == GameStage.Finished;
@@ -71,9 +77,48 @@ public partial class MultipleChoiceViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private Task CreateQuiz() => Shell.Current.GoToAsync($"quizeditor?mode={QuizMode.MultipleChoice}");
+
+    [RelayCommand]
+    private Task OpenMyQuizzes() => Shell.Current.GoToAsync($"quizlibrary?mode={QuizMode.MultipleChoice}");
+
+    /// <summary>Called by the page every time it appears.</summary>
+    public async Task OnAppearingAsync()
+    {
+        IsOnline = !apiClient.IsOffline;
+
+        if (store.PendingPlayId is not { } id)
+        {
+            return;
+        }
+
+        store.PendingPlayId = null;
+        var saved = await store.GetAsync(id);
+        if (saved is not { Mode: QuizMode.MultipleChoice })
+        {
+            return;
+        }
+
+        var playable = saved.ToMultipleChoiceQuestions();
+        if (playable.Count == 0)
+        {
+            StatusMessage = "That quiz has no playable questions.";
+            return;
+        }
+
+        BeginQuiz(saved.Title, playable);
+    }
+
+    [RelayCommand]
     private async Task ImportDocument()
     {
         if (IsBusy) return;
+        if (apiClient.IsOffline)
+        {
+            StatusMessage = QuizApiClient.OfflineMessage;
+            return;
+        }
+
         try
         {
             var file = await StudyFilePicker.PickAsync();
@@ -90,6 +135,12 @@ public partial class MultipleChoiceViewModel : ObservableObject
     private async Task CaptureDocument()
     {
         if (IsBusy) return;
+        if (apiClient.IsOffline)
+        {
+            StatusMessage = QuizApiClient.OfflineMessage;
+            return;
+        }
+
         try
         {
             var file = await StudyFilePicker.CaptureAsync();

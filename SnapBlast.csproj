@@ -48,7 +48,7 @@
 	</PropertyGroup>
 
 	<PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Debug|net10.0-android|AnyCPU'">
-	  <EmbedAssembliesIntoApk>True</EmbedAssembliesIntoApk>
+		<EmbedAssembliesIntoApk>True</EmbedAssembliesIntoApk>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -61,7 +61,7 @@
 		<!-- Images -->
 		<MauiImage Include="Resources\Images\*" />
 		<MauiImage Update="Resources\Images\dotnet_bot.png" Resize="True" BaseSize="300,185" />
-		
+
 		<!-- Custom Fonts -->
 		<MauiFont Include="Resources\Fonts\*" />
 
@@ -79,9 +79,187 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <None Include=".github\copilot-instructions.md" />
-	  <None Include="SnapBlast.Api\SnapBlast.Api.csproj" />
-	  <None Include="SnapBlast.Tests.csproj" />
+	  <Compile Include="SnapBlast.Api\Controllers\AuthController.cs" />
+	  <Compile Include="SnapBlast.Api\Controllers\GenerationController.cs" />
+	  <Compile Include="SnapBlast.Api\Controllers\QuizzesController.cs" />
+	  <Compile Include="SnapBlast.Api\Models\ApiModels.cs" />
+	  <Compile Include="SnapBlast.Api\Models\ApiOptions.cs" />
+	  <Compile Include="SnapBlast.Api\Models\MongoDocuments.cs" />
+	  <Compile Include="SnapBlast.Api\obj\Debug\net9.0\.NETCoreApp,Version=v9.0.AssemblyAttributes.cs" />
+	  <Compile Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.AssemblyInfo.cs" />
+	  <Compile Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.GlobalUsings.g.cs" />
+	  <Compile Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.MvcApplicationPartsAssemblyInfo.cs" />
+	  <Compile Include="SnapBlast.Api\obj\Release\net9.0\.NETCoreApp,Version=v9.0.AssemblyAttributes.cs" />
+	  <Compile Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.AssemblyInfo.cs" />
+	  <Compile Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.GlobalUsings.g.cs" />
+	  <Compile Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.MvcApplicationPartsAssemblyInfo.cs" />
+	  <Compile Include="SnapBlast.Api\Program.cs" />
+	  <Compile Include="SnapBlast.Api\Services\GeminiQuizService.cs" />
+	  <Compile Include="SnapBlast.Api\Services\IQuizRepository.cs" />
+	  <Compile Include="SnapBlast.Api\Services\IUserRepository.cs" />
+	  <Compile Include="SnapBlast.Api\Services\JwtTokenService.cs" />
+	  <Compile Include="SnapBlast.Api\Services\MongoRepositories.cs" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <Content Include="SnapBlast.Api\appsettings.example.json" />
+	  <Content Include="SnapBlast.Api\bin\Debug\net9.0\appsettings.example.json" />
+	  <Content Include="SnapBlast.Api\bin\Debug\net9.0\SnapBlast.Api.deps.json" />
+	  <Content Include="SnapBlast.Api\bin\Debug\net9.0\SnapBlast.Api.runtimeconfig.json" />
+	  <Content Include="SnapBlast.Api\bin\Debug\net9.0\SnapBlast.Api.staticwebassets.endpoints.json" />
+	  <Content Include="SnapBlast.Api\bin\Release\net9.0\appsettings.example.json" />
+	  <Content Include="SnapBlast.Api\bin\Release\net9.0\publish\appsettings.example.json" />
+	  <Content Include="SnapBlast.Api\bin\Release\net9.0\publish\SnapBlast.Api.deps.json" />
+	  <Content Include="SnapBlast.Api\bin\Release\net9.0\publish\SnapBlast.Api.runtimeconfig.json" />
+	  <Content Include="SnapBlast.Api\bin\Release\net9.0\publish\SnapBlast.Api.staticwebassets.endpoints.json" />
+	  <Content Include="SnapBlast.Api\bin\Release\net9.0\SnapBlast.Api.deps.json" />
+	  <Content Include="SnapBlast.Api\bin\Release\net9.0\SnapBlast.Api.runtimeconfig.json" />
+	  <Content Include="SnapBlast.Api\bin\Release\net9.0\SnapBlast.Api.staticwebassets.endpoints.json" />
+	  <Content Include="SnapBlast.Api\obj\Debug\net9.0\rjsmcshtml.dswa.cache.json" />
+	  <Content Include="SnapBlast.Api\obj\Debug\net9.0\rjsmrazor.dswa.cache.json" />
+	  <Content Include="SnapBlast.Api\obj\Debug\net9.0\rpswa.dswa.cache.json" />
+	  <Content Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.csproj.FileListAbsolute.txt" />
+	  <Content Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.sourcelink.json" />
+	  <Content Include="SnapBlast.Api\obj\Debug\net9.0\staticwebassets.build.endpoints.json" />
+	  <Content Include="SnapBlast.Api\obj\Debug\net9.0\staticwebassets.build.json" />
+	  <Content Include="SnapBlast.Api\obj\project.assets.json" />
+	  <Content Include="SnapBlast.Api\obj\Release\net9.0\PublishOutputs.db3f625ac8.txt" />
+	  <Content Include="SnapBlast.Api\obj\Release\net9.0\rjsmcshtml.dswa.cache.json" />
+	  <Content Include="SnapBlast.Api\obj\Release\net9.0\rjsmrazor.dswa.cache.json" />
+	  <Content Include="SnapBlast.Api\obj\Release\net9.0\rpswa.dswa.cache.json" />
+	  <Content Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.csproj.FileListAbsolute.txt" />
+	  <Content Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.sourcelink.json" />
+	  <Content Include="SnapBlast.Api\obj\Release\net9.0\staticwebassets.build.endpoints.json" />
+	  <Content Include="SnapBlast.Api\obj\Release\net9.0\staticwebassets.build.json" />
+	  <Content Include="SnapBlast.Api\obj\Release\net9.0\staticwebassets.publish.endpoints.json" />
+	  <Content Include="SnapBlast.Api\obj\Release\net9.0\staticwebassets.publish.json" />
+	  <Content Include="SnapBlast.Api\obj\SnapBlast.Api.csproj.nuget.dgspec.json" />
+	  <Content Include="SnapBlast.Api\Properties\launchSettings.example.json" />
+	  <Content Include="SnapBlast.Api\Properties\launchSettings.json" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include=".github\copilot-instructions.md" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Azure.AI.Vision.ImageAnalysis.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Azure.Core.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\DnsClient.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Microsoft.AspNetCore.Authentication.JwtBearer.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Microsoft.Bcl.AsyncInterfaces.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Microsoft.Bcl.Cryptography.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Microsoft.IdentityModel.Abstractions.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Microsoft.IdentityModel.JsonWebTokens.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Microsoft.IdentityModel.Logging.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Microsoft.IdentityModel.Protocols.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Microsoft.IdentityModel.Protocols.OpenIdConnect.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Microsoft.IdentityModel.Tokens.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Microsoft.OpenApi.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\MongoDB.Bson.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\MongoDB.Driver.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\SharpCompress.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\SnapBlast.Api.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\SnapBlast.Api.exe" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\SnapBlast.Api.pdb" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Snappier.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Swashbuckle.AspNetCore.Swagger.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Swashbuckle.AspNetCore.SwaggerGen.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\Swashbuckle.AspNetCore.SwaggerUI.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\System.ClientModel.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\System.IdentityModel.Tokens.Jwt.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\System.Memory.Data.dll" />
+		<None Include="SnapBlast.Api\bin\Debug\net9.0\ZstdSharp.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Azure.AI.Vision.ImageAnalysis.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Azure.Core.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\DnsClient.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Microsoft.AspNetCore.Authentication.JwtBearer.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Microsoft.Bcl.AsyncInterfaces.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Microsoft.Bcl.Cryptography.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Microsoft.IdentityModel.Abstractions.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Microsoft.IdentityModel.JsonWebTokens.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Microsoft.IdentityModel.Logging.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Microsoft.IdentityModel.Protocols.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Microsoft.IdentityModel.Protocols.OpenIdConnect.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Microsoft.IdentityModel.Tokens.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Microsoft.OpenApi.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\MongoDB.Bson.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\MongoDB.Driver.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Azure.AI.Vision.ImageAnalysis.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Azure.Core.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\DnsClient.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Microsoft.AspNetCore.Authentication.JwtBearer.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Microsoft.Bcl.AsyncInterfaces.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Microsoft.Bcl.Cryptography.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Microsoft.IdentityModel.Abstractions.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Microsoft.IdentityModel.JsonWebTokens.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Microsoft.IdentityModel.Logging.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Microsoft.IdentityModel.Protocols.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Microsoft.IdentityModel.Protocols.OpenIdConnect.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Microsoft.IdentityModel.Tokens.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Microsoft.OpenApi.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\MongoDB.Bson.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\MongoDB.Driver.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\SharpCompress.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\SnapBlast.Api.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\SnapBlast.Api.exe" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\SnapBlast.Api.pdb" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Snappier.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Swashbuckle.AspNetCore.Swagger.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Swashbuckle.AspNetCore.SwaggerGen.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\Swashbuckle.AspNetCore.SwaggerUI.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\System.ClientModel.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\System.IdentityModel.Tokens.Jwt.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\System.Memory.Data.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\web.config" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\publish\ZstdSharp.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\SharpCompress.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\SnapBlast.Api.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\SnapBlast.Api.exe" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\SnapBlast.Api.pdb" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Snappier.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Swashbuckle.AspNetCore.Swagger.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Swashbuckle.AspNetCore.SwaggerGen.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\Swashbuckle.AspNetCore.SwaggerUI.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\System.ClientModel.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\System.IdentityModel.Tokens.Jwt.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\System.Memory.Data.dll" />
+		<None Include="SnapBlast.Api\bin\Release\net9.0\ZstdSharp.dll" />
+		<None Include="SnapBlast.Api\Dockerfile" />
+		<None Include="SnapBlast.Api\LOCAL-SETUP.md" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\apphost.exe" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\refint\SnapBlast.Api.dll" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\ref\SnapBlast.Api.dll" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlas.78643651.Up2Date" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.AssemblyInfoInputs.cache" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.assets.cache" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.csproj.AssemblyReference.cache" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.csproj.CoreCompileInputs.cache" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.dll" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.GeneratedMSBuildEditorConfig.editorconfig" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.genruntimeconfig.cache" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.MvcApplicationPartsAssemblyInfo.cache" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\SnapBlast.Api.pdb" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\staticwebassets.build.json.cache" />
+		<None Include="SnapBlast.Api\obj\Debug\net9.0\swae.build.ex.cache" />
+		<None Include="SnapBlast.Api\obj\project.nuget.cache" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\apphost.exe" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\refint\SnapBlast.Api.dll" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\ref\SnapBlast.Api.dll" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\SnapBlas.78643651.Up2Date" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.AssemblyInfoInputs.cache" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.assets.cache" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.csproj.AssemblyReference.cache" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.csproj.CoreCompileInputs.cache" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.dll" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.GeneratedMSBuildEditorConfig.editorconfig" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.genruntimeconfig.cache" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.MvcApplicationPartsAssemblyInfo.cache" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\SnapBlast.Api.pdb" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\staticwebassets.build.json.cache" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\swae.build.ex.cache" />
+		<None Include="SnapBlast.Api\obj\Release\net9.0\swae.publish.ex.cache" />
+		<None Include="SnapBlast.Api\obj\SnapBlast.Api.csproj.nuget.g.props" />
+		<None Include="SnapBlast.Api\obj\SnapBlast.Api.csproj.nuget.g.targets" />
+		<None Include="SnapBlast.Api\SnapBlast.Api.csproj" />
+		<None Include="SnapBlast.Tests.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -91,15 +269,26 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <MauiXaml Update="Views\GameModeSelectionPage.xaml">
-	    <Generator>MSBuild:Compile</Generator>
-	  </MauiXaml>
-	  <MauiXaml Update="Views\LoginPage.xaml">
-	    <Generator>MSBuild:Compile</Generator>
-	  </MauiXaml>
-	  <MauiXaml Update="Views\MultipleChoiceGamePage.xaml">
-	    <Generator>MSBuild:Compile</Generator>
-	  </MauiXaml>
+		<MauiXaml Update="Views\GameModeSelectionPage.xaml">
+			<Generator>MSBuild:Compile</Generator>
+		</MauiXaml>
+		<MauiXaml Update="Views\LoginPage.xaml">
+			<Generator>MSBuild:Compile</Generator>
+		</MauiXaml>
+		<MauiXaml Update="Views\MultipleChoiceGamePage.xaml">
+			<Generator>MSBuild:Compile</Generator>
+		</MauiXaml>
+		<MauiXaml Update="Views\QuizEditorPage.xaml">
+			<Generator>MSBuild:Compile</Generator>
+		</MauiXaml>
+		<MauiXaml Update="Views\QuizLibraryPage.xaml">
+			<Generator>MSBuild:Compile</Generator>
+		</MauiXaml>
+	</ItemGroup>
+
+	<ItemGroup>
+	  <Folder Include="SnapBlast.Api\obj\Debug\net9.0\staticwebassets\" />
+	  <Folder Include="SnapBlast.Api\obj\Release\net9.0\staticwebassets\" />
 	</ItemGroup>
 
 </Project>

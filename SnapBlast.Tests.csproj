@@ -9,6 +9,10 @@
 		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
 	  <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Remove="_optional-tests - Copy\**" />
+    <None Remove="_optional-tests - Copy\**" />
+  </ItemGroup>
 
   <ItemGroup>
 	<Compile Include="Models\QuizModels.cs" Link="Models\QuizModels.cs" />
@@ -21,5 +25,6 @@
 	  <PrivateAssets>all</PrivateAssets>
 	  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 	</PackageReference>
+	<PackageReference Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>
 </Project>

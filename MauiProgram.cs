@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using SnapBlast.Configuration;
 using SnapBlast.Services;
 using SnapBlast.ViewModels;
@@ -29,6 +29,9 @@ namespace SnapBlast
                 return new QuizApiClient(client);
             });
 
+            // Custom quizzes are stored on the device, so they work offline.
+            builder.Services.AddSingleton<LocalQuizStore>();
+
             // Every page that Shell creates from a DataTemplate must be registered,
             // together with its view model, so constructor injection works.
             builder.Services.AddTransient<LoginViewModel>();
@@ -42,6 +45,12 @@ namespace SnapBlast
 
             builder.Services.AddTransient<MultipleChoiceViewModel>();
             builder.Services.AddTransient<MultipleChoiceGamePage>();
+
+            builder.Services.AddTransient<QuizLibraryViewModel>();
+            builder.Services.AddTransient<QuizLibraryPage>();
+
+            builder.Services.AddTransient<QuizEditorViewModel>();
+            builder.Services.AddTransient<QuizEditorPage>();
 
 #if DEBUG
             builder.Logging.AddDebug();

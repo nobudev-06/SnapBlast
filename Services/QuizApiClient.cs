@@ -13,6 +13,17 @@ public sealed class QuizApiClient(HttpClient httpClient)
     /// <summary>Name of the signed-in user (empty when signed out).</summary>
     public string DisplayName { get; private set; } = string.Empty;
 
+    public const string OfflineMessage = "AI and other online features need an internet connection. You're in offline mode. Sign in from the main menu to use them.";
+
+    /// <summary>True when the user chose "Continue offline". AI and online features are unavailable.</summary>
+    public bool IsOffline { get; private set; }
+
+    public void EnterOfflineMode()
+    {
+        SignOut();
+        IsOffline = true;
+    }
+
     /// <summary>
     /// Signs in or registers. Throws InvalidOperationException with the server's message
     /// when the credentials are rejected, and HttpRequestException when the server is unreachable.
@@ -34,6 +45,7 @@ public sealed class QuizApiClient(HttpClient httpClient)
         await SecureStorage.Default.SetAsync(TokenKey, result.AccessToken);
         httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", result.AccessToken);
         DisplayName = string.IsNullOrWhiteSpace(result.DisplayName) ? result.Email : result.DisplayName;
+        IsOffline = false;
         return result;
     }
 
@@ -42,6 +54,7 @@ public sealed class QuizApiClient(HttpClient httpClient)
         SecureStorage.Default.Remove(TokenKey);
         httpClient.DefaultRequestHeaders.Authorization = null;
         DisplayName = string.Empty;
+        IsOffline = false;
     }
 
     /// <summary>Block Blast: extracts text and generates term/definition pairs.</summary>
@@ -54,6 +67,11 @@ public sealed class QuizApiClient(HttpClient httpClient)
 
     private async Task<GeneratedQuizResult?> PostDocumentAsync(string endpoint, FileResult file, string? title, CancellationToken cancellationToken)
     {
+        if (IsOffline)
+        {
+            throw new InvalidOperationException(OfflineMessage);
+        }
+
         await using var stream = await file.OpenReadAsync();
         using var content = new MultipartFormDataContent();
         using var fileContent = new StreamContent(stream);

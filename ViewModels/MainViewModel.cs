@@ -22,8 +22,9 @@ public partial class MainViewModel : ObservableObject
         ]
     };
 
-    private readonly PuzzleEngine engine = new();
+    private readonly BlastEngine engine = new();
     private readonly QuizApiClient apiClient;
+    private readonly LocalQuizStore store;
 
     public ObservableCollection<QuizEntryViewModel> QuizEntries { get; } =
     [
@@ -62,19 +63,40 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
     private bool isBusy;
 
+    /// <summary>False in offline mode; bind AI buttons' IsVisible to this.</summary>
     [ObservableProperty]
-    private int selectedTileIndex = -1;
+    private bool isOnline = true;
+
+    [ObservableProperty]
+    private int bestScore;
+
+    [ObservableProperty]
+    private bool isToolsVisible;
+
+    [ObservableProperty]
+    private bool isGameOver;
+
+    [ObservableProperty]
+    private string gameOverText = string.Empty;
+
+    /// <summary>Reading panel: the full text of the piece the player last touched.</summary>
+    [ObservableProperty]
+    private string focusTitle = "READING PANEL";
+
+    [ObservableProperty]
+    private string focusText = "Tap or drag any piece to read it in full here.";
 
     [ObservableProperty]
     private int boardVersion;
 
     public bool IsNotBusy => !IsBusy;
 
-    public MainViewModel(QuizApiClient apiClient)
+    public MainViewModel(QuizApiClient apiClient, LocalQuizStore store)
     {
         this.apiClient = apiClient;
+        this.store = store;
+        IsOnline = !apiClient.IsOffline;
         Title = quiz.Title;
-        Tiles = [];
         CustomQuizTitle = quiz.Title;
         for (var index = 0; index < QuizEntries.Count && index < quiz.Blocks.Count; index++)
         {
@@ -84,19 +106,83 @@ public partial class MainViewModel : ObservableObject
         StartNewGame();
     }
 
-    public PuzzleEngine Engine => engine;
-    public ObservableCollection<PuzzleTile> Tiles { get; }
+    public BlastEngine Engine => engine;
+
+    /// <summary>Raised after every placed piece so the board view can play its effects.</summary>
+    public event Action<BlastPlaceResult>? MoveResolved;
 
     [RelayCommand]
     private Task BackToMenu() => Shell.Current.GoToAsync("//gamemode_selection");
 
     [RelayCommand]
-    private void ToggleQuizEditor() => IsEditorVisible = !IsEditorVisible;
+    private void ToggleTools() => IsToolsVisible = !IsToolsVisible;
+
+    [RelayCommand]
+    private void PlayAgain() => StartNewGame();
+
+    [RelayCommand]
+    private Task CreateQuiz()
+    {
+        IsToolsVisible = false;
+        return Shell.Current.GoToAsync($"quizeditor?mode={QuizMode.BlockBlast}");
+    }
+
+    [RelayCommand]
+    private Task OpenMyQuizzes()
+    {
+        IsToolsVisible = false;
+        return Shell.Current.GoToAsync($"quizlibrary?mode={QuizMode.BlockBlast}");
+    }
+
+    /// <summary>Called by the page every time it appears.</summary>
+    public async Task OnAppearingAsync()
+    {
+        IsOnline = !apiClient.IsOffline;
+
+        if (store.PendingPlayId is not { } id)
+        {
+            return;
+        }
+
+        store.PendingPlayId = null;
+        var saved = await store.GetAsync(id);
+        if (saved is not { Mode: QuizMode.BlockBlast })
+        {
+            return;
+        }
+
+        var loaded = saved.ToBlockBlastQuiz();
+        if (loaded.Blocks.Count < QuizLimits.MinBlockBlastPairs)
+        {
+            StatusMessage = "That quiz needs at least two pairs to play.";
+            return;
+        }
+
+        quiz = loaded;
+        Title = loaded.Title;
+        CustomQuizTitle = loaded.Title;
+        QuizEntries.Clear();
+        foreach (var block in loaded.Blocks)
+        {
+            QuizEntries.Add(new QuizEntryViewModel { Term = block.Term, Definition = block.Definition });
+        }
+
+        StartNewGame();
+        IsEditorVisible = false;
+        IsToolsVisible = false;
+        StatusMessage = $"Loaded \"{loaded.Title}\" ({loaded.Blocks.Count} pairs). Place a question, then drop its answer next to it.";
+    }
 
     [RelayCommand]
     private async Task ImportQuizFromImage()
     {
         if (IsBusy) return;
+        if (apiClient.IsOffline)
+        {
+            StatusMessage = QuizApiClient.OfflineMessage;
+            return;
+        }
+
         try
         {
             var file = await StudyFilePicker.PickAsync();
@@ -117,6 +203,12 @@ public partial class MainViewModel : ObservableObject
     private async Task CaptureQuizImage()
     {
         if (IsBusy) return;
+        if (apiClient.IsOffline)
+        {
+            StatusMessage = QuizApiClient.OfflineMessage;
+            return;
+        }
+
         try
         {
             var file = await StudyFilePicker.CaptureAsync();
@@ -155,6 +247,7 @@ public partial class MainViewModel : ObservableObject
             {
                 StatusMessage = "The AI returned no quiz pairs. You can enter the pairs manually.";
                 IsEditorVisible = true;
+                IsToolsVisible = true;
                 return;
             }
 
@@ -171,11 +264,13 @@ public partial class MainViewModel : ObservableObject
 
             StatusMessage = $"Generated {generated.Blocks.Count} quiz pairs. Review them before starting the game.";
             IsEditorVisible = true;
+            IsToolsVisible = true;
         }
         catch (Exception exception)
         {
             StatusMessage = $"Quiz generation failed: {exception.Message}";
             IsEditorVisible = true;
+            IsToolsVisible = true;
         }
         finally
         {
@@ -195,6 +290,7 @@ public partial class MainViewModel : ObservableObject
         {
             StatusMessage = "Add at least two complete question and answer pairs.";
             IsEditorVisible = true;
+            IsToolsVisible = true;
             return;
         }
 
@@ -206,108 +302,131 @@ public partial class MainViewModel : ObservableObject
         Title = quiz.Title;
         StartNewGame();
         IsEditorVisible = false;
-        StatusMessage = $"Custom quiz loaded with {blocks.Length} pairs. Drag to connect each match.";
+        IsToolsVisible = false;
+        StatusMessage = $"Custom quiz loaded with {blocks.Length} pairs. Place a question, then drop its answer next to it.";
     }
 
     [RelayCommand]
     private void StartNewGame()
     {
         engine.StartNewGame(quiz.Blocks);
+        BestScore = Preferences.Default.Get(BestScoreKey(), 0);
         Score = 0;
         MatchedPairs = 0;
         Combo = 0;
         MatchFeedback = string.Empty;
-        SelectedTileIndex = 0;
-        StatusMessage = "Drag each separate question or answer tile anywhere it fits.";
-        RefreshTiles();
-    }
-
-    [RelayCommand]
-    private void SelectTile(string? indexText)
-    {
-        if (!int.TryParse(indexText, out var index) || index < 0 || index >= Tiles.Count)
-        {
-            return;
-        }
-
-        SelectedTileIndex = index;
-        var tile = Tiles[index];
-        StatusMessage = tile.IsQuestion
-            ? "Question tile selected. Place it anywhere it fits, then connect its answer."
-            : "Answer tile selected. Place it next to its matching question.";
+        IsGameOver = false;
+        GameOverText = string.Empty;
+        IsToolsVisible = false;
+        FocusTitle = "READING PANEL";
+        FocusText = "Tap or drag any piece to read it in full here.";
+        StatusMessage = "1) Place a QUESTION. 2) Drop its ANSWER touching only that question. Fill a row or column to blast it.";
         BoardVersion++;
     }
 
-    [RelayCommand]
-    private void PlaceCell(string? cell)
+    /// <summary>Called by the page when the player touches a piece.</summary>
+    public void FocusPiece(BlastPiece piece)
     {
-        if (SelectedTileIndex < 0 || SelectedTileIndex >= Tiles.Count || string.IsNullOrWhiteSpace(cell))
-        {
-            return;
-        }
-
-        var parts = cell.Split(',');
-        if (parts.Length == 2 && int.TryParse(parts[0], out var row) && int.TryParse(parts[1], out var column))
-        {
-            TryPlaceTile(Tiles[SelectedTileIndex], row, column);
-        }
+        FocusTitle = piece.IsJunk ? "WRONG ANSWER (JUNK)" : piece.IsQuestion ? "QUESTION" : "ANSWER";
+        FocusText = piece.Text;
     }
 
-    public bool TryPlaceTile(PuzzleTile tile, int row, int column)
+    public bool TryPlacePiece(BlastPiece piece, int row, int column)
     {
-        if (!Tiles.Contains(tile))
-        {
-            return false;
-        }
-
-        var result = engine.Place(tile, row, column);
+        var result = engine.Place(piece, row, column);
         if (!result.Success)
         {
-            StatusMessage = "That tile does not fit there or would make the remaining puzzle unsolvable.";
+            StatusMessage = "That piece doesn't fit there. Drop it on empty squares.";
             BoardVersion++;
             return false;
         }
 
-        Score = result.Score;
-        if (result.PairConnected)
+        Score = engine.Score;
+        Combo = engine.Streak;
+        MatchedPairs = engine.MatchedPairs;
+        MatchFeedback = result.Headline;
+        StatusMessage = Describe(result);
+
+        if (Score > BestScore)
         {
-            MatchedPairs = engine.ConnectedPairIds.Count;
-            Combo++;
-            MatchFeedback = Combo > 1 ? $"MATCHED • {Combo}× COMBO" : "MATCHED • PAIR CONNECTED";
-            StatusMessage = "Correct pair connection. The link is locked into the board.";
-        }
-        else if (result.TouchesWrongPair)
-        {
-            Combo = 0;
-            MatchFeedback = "NEAR MISS • WRONG NEIGHBOR";
-            StatusMessage = "The tile fits, but it is touching a different pair. Try connecting its matching tile nearby.";
-        }
-        else
-        {
-            Combo = 0;
-            MatchFeedback = "TILE PLACED";
-            StatusMessage = "Tile placed. Now connect its matching question or answer tile.";
+            BestScore = Score;
+            Preferences.Default.Set(BestScoreKey(), BestScore);
         }
 
-        RefreshTiles();
-        SelectedTileIndex = Tiles.Count > 0 ? 0 : -1;
-        if (engine.IsComplete)
+        if (result.GameOver)
         {
-            StatusMessage = $"Complete! You matched all pairs and filled the 8×8 grid. Score: {Score}.";
+            FinishGame();
         }
 
+        MoveResolved?.Invoke(result);
         BoardVersion++;
         return true;
     }
 
-    private void RefreshTiles()
+    private string Describe(BlastPlaceResult result)
     {
-        Tiles.Clear();
-        foreach (var tile in engine.RemainingTiles)
+        var parts = new List<string>();
+
+        if (result.Placed is { } placed)
         {
-            Tiles.Add(tile);
+            var block = engine.Blocks[placed.PairIndex];
+            if (result.LinkedPieces.Count > 0)
+            {
+                parts.Add($"✔ {block.Term} → {block.Definition}");
+            }
+            else if (result.WrongMatch)
+            {
+                parts.Add($"✗ That answer belongs to “{block.Term}”. It turned into junk until a line clears it.");
+            }
         }
 
-        BoardVersion++;
+        var lines = result.ClearedRows.Count + result.ClearedColumns.Count;
+        if (lines > 0)
+        {
+            parts.Add(lines == 1 ? "Line blasted!" : $"{lines} lines blasted!");
+        }
+
+        if (result.PerfectClear)
+        {
+            parts.Add("PERFECT CLEAR!");
+        }
+
+        if (result.Streak >= 2 && !result.WrongMatch)
+        {
+            parts.Add($"Streak ×{result.Streak}");
+        }
+
+        if (parts.Count == 0)
+        {
+            parts.Add(result.NewWave ? "New pieces ready." : "Placed.");
+        }
+
+        if (result.GameOver)
+        {
+            parts.Add("No room left for the pieces in your tray!");
+        }
+
+        return string.Join("  ", parts);
     }
+
+    private void FinishGame()
+    {
+        IsGameOver = true;
+
+        var text = $"Score {engine.Score} (best {BestScore})\n" +
+                   $"Matches {engine.MatchedPairs}  •  Wrong {engine.WrongMatches}  •  Best streak {engine.BestStreak}";
+
+        var review = engine.MissedPairs
+            .Take(3)
+            .Select(index => $"• {engine.Blocks[index].Term} → {engine.Blocks[index].Definition}")
+            .ToList();
+        if (review.Count > 0)
+        {
+            text += "\n\nReview these:\n" + string.Join("\n", review);
+        }
+
+        GameOverText = text;
+    }
+
+    private string BestScoreKey() => $"snapblast_best_{quiz.Title}";
 }

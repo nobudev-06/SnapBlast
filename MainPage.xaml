@@ -1,74 +1,120 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:views="clr-namespace:SnapBlast.Views"
              x:Class="SnapBlast.MainPage"
              Title="SnapBlast"
              BackgroundColor="{StaticResource MacaronBackground}">
-    <ScrollView>
-        <VerticalStackLayout Padding="20,18" Spacing="14">
-            <Grid ColumnDefinitions="*,Auto">
-                <Label Text="SNAPBLAST" FontSize="14" CharacterSpacing="3" TextColor="{StaticResource Primary}" VerticalOptions="Center" />
-                <Button Grid.Column="1" Text="Menu"
-                        Command="{Binding BackToMenuCommand}"
-                        BackgroundColor="{StaticResource MacaronPeach}"
-                        TextColor="{StaticResource MacaronInk}" />
-            </Grid>
-            <Label Text="{Binding Title}" Style="{StaticResource Headline}" />
-            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
-                <Border Grid.Column="0" Padding="12" StrokeShape="RoundRectangle 12" BackgroundColor="{StaticResource Primary}">
-                    <VerticalStackLayout>
-                        <Label Text="SCORE" FontSize="11" TextColor="White" />
-                        <Label Text="{Binding Score}" FontSize="25" FontAttributes="Bold" TextColor="White" />
-                    </VerticalStackLayout>
-                </Border>
-                <Border Grid.Column="1" Padding="10" StrokeShape="RoundRectangle 12" BackgroundColor="{StaticResource MacaronMint}">
-                    <VerticalStackLayout>
-                        <Label Text="MATCHED" FontSize="11" TextColor="#245B42" />
-                        <Label Text="{Binding MatchedPairs}" FontSize="25" FontAttributes="Bold" TextColor="#245B42" />
-                    </VerticalStackLayout>
-                </Border>
-                <Border Grid.Column="2" Padding="10" StrokeShape="RoundRectangle 12" BackgroundColor="{StaticResource MacaronButter}">
-                    <VerticalStackLayout>
-                        <Label Text="COMBO" FontSize="11" TextColor="#815B00" />
-                        <Label Text="{Binding Combo}" FontSize="25" FontAttributes="Bold" TextColor="#815B00" />
-                    </VerticalStackLayout>
-                </Border>
-            </Grid>
-            <Border Padding="12,9" StrokeShape="RoundRectangle 10" BackgroundColor="{StaticResource MacaronPeach}">
-                <Label Text="{Binding MatchFeedback}" FontAttributes="Bold" TextColor="#815B00" />
-            </Border>
-            <Label Text="{Binding StatusMessage}" TextColor="#4B5563" LineBreakMode="WordWrap" />
-            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Color="{StaticResource Primary}" />
+    <!-- No ScrollView around the game: a scrolling parent steals drags on touch screens. -->
+    <Grid RowDefinitions="Auto,Auto,*" Padding="12,8" RowSpacing="8">
 
-            <!-- The old ACCOUNT block is gone: sign-in now happens on the Login page. -->
-            <FlexLayout Wrap="Wrap">
-                <Button Text="Create custom quiz" Command="{Binding ToggleQuizEditorCommand}" Margin="0,0,8,8" />
-                <Button Text="Open camera" Command="{Binding CaptureQuizImageCommand}" IsEnabled="{Binding IsNotBusy}" BackgroundColor="{StaticResource MacaronPink}" TextColor="{StaticResource MacaronInk}" Margin="0,0,8,8" />
-                <Button Text="Import image or PDF" Command="{Binding ImportQuizFromImageCommand}" IsEnabled="{Binding IsNotBusy}" BackgroundColor="{StaticResource MacaronBlue}" TextColor="{StaticResource MacaronInk}" Margin="0,0,8,8" />
-            </FlexLayout>
-            <Border IsVisible="{Binding IsEditorVisible}" Padding="14" StrokeShape="RoundRectangle 16" BackgroundColor="{StaticResource MacaronLavender}">
-                <VerticalStackLayout Spacing="10">
-                    <Label Text="CUSTOM QUIZ" FontAttributes="Bold" TextColor="{StaticResource MacaronInk}" />
-                    <Entry Text="{Binding CustomQuizTitle}" Placeholder="Quiz title" />
-                    <Label Text="Enter separate question and answer content. Complete pairs are used; blank rows are ignored." FontSize="12" TextColor="{StaticResource MacaronInk}" />
-                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding QuizEntries}" Spacing="8">
-                        <BindableLayout.ItemTemplate>
-                            <DataTemplate>
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                                    <Entry Grid.Column="0" Text="{Binding Term}" Placeholder="Question" />
-                                    <Entry Grid.Column="1" Text="{Binding Definition}" Placeholder="Answer" />
-                                </Grid>
-                            </DataTemplate>
-                        </BindableLayout.ItemTemplate>
-                    </VerticalStackLayout>
-                    <Button Text="Start custom quiz" Command="{Binding StartCustomQuizCommand}" />
-                    <Label Text="Generated pairs are shown here for review before the game starts." FontSize="11" TextColor="{StaticResource MacaronInk}" />
+        <!-- Stats and navigation -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,*,*,Auto,Auto" ColumnSpacing="6">
+            <Border Grid.Column="0" Padding="8,4" StrokeShape="RoundRectangle 10" BackgroundColor="{StaticResource Primary}" Stroke="Transparent">
+                <VerticalStackLayout Spacing="0">
+                    <Label Text="SCORE" FontSize="9" TextColor="White" />
+                    <Label Text="{Binding Score}" FontSize="18" FontAttributes="Bold" TextColor="White" />
                 </VerticalStackLayout>
             </Border>
-            <views:PuzzlePlayView x:Name="PlayView" HeightRequest="720" />
-            <Label Text="Purple tiles are questions and green tiles are answers. Drag freely: connect matching pairs for a bonus and avoid leaving mismatched neighbors." FontAttributes="Bold" FontSize="13" />
-            <Button Text="New game" Command="{Binding StartNewGameCommand}" HorizontalOptions="Start" />
-        </VerticalStackLayout>
-    </ScrollView>
+            <Border Grid.Column="1" Padding="8,4" StrokeShape="RoundRectangle 10" BackgroundColor="{StaticResource MacaronMint}" Stroke="Transparent">
+                <VerticalStackLayout Spacing="0">
+                    <Label Text="BEST" FontSize="9" TextColor="#245B42" />
+                    <Label Text="{Binding BestScore}" FontSize="18" FontAttributes="Bold" TextColor="#245B42" />
+                </VerticalStackLayout>
+            </Border>
+            <Border Grid.Column="2" Padding="8,4" StrokeShape="RoundRectangle 10" BackgroundColor="{StaticResource MacaronButter}" Stroke="Transparent">
+                <VerticalStackLayout Spacing="0">
+                    <Label Text="STREAK" FontSize="9" TextColor="#815B00" />
+                    <Label Text="{Binding Combo}" FontSize="18" FontAttributes="Bold" TextColor="#815B00" />
+                </VerticalStackLayout>
+            </Border>
+            <Button Grid.Column="3" Text="Tools" Command="{Binding ToggleToolsCommand}"
+                    FontSize="12" Padding="10,0" HeightRequest="40"
+                    BackgroundColor="{StaticResource MacaronLavender}" TextColor="{StaticResource MacaronInk}" />
+            <Button Grid.Column="4" Text="Menu" Command="{Binding BackToMenuCommand}"
+                    FontSize="12" Padding="10,0" HeightRequest="40"
+                    BackgroundColor="{StaticResource MacaronPeach}" TextColor="{StaticResource MacaronInk}" />
+        </Grid>
+
+        <!-- Reading panel: the full text of whatever piece you touched, plus feedback on your last move -->
+        <Border Grid.Row="1" Padding="12,8" StrokeShape="RoundRectangle 14" BackgroundColor="White" Stroke="{StaticResource MacaronLavender}">
+            <VerticalStackLayout Spacing="2">
+                <Label Text="{Binding FocusTitle}" FontSize="10" CharacterSpacing="2" TextColor="{StaticResource Primary}" />
+                <Label Text="{Binding FocusText}" FontSize="16" FontAttributes="Bold" TextColor="#172033"
+                       LineBreakMode="WordWrap" MaxLines="3" />
+                <Label Text="{Binding StatusMessage}" FontSize="12" TextColor="#4B5563"
+                       LineBreakMode="WordWrap" MaxLines="3" />
+            </VerticalStackLayout>
+        </Border>
+
+        <!-- Game area: board + tray, with overlays on top -->
+        <Grid Grid.Row="2">
+            <views:BlastPlayView x:Name="PlayView" />
+
+            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}"
+                               Color="{StaticResource Primary}" HorizontalOptions="Center" VerticalOptions="Center" />
+
+            <!-- Game over -->
+            <Border IsVisible="{Binding IsGameOver}" Padding="20" Margin="16" StrokeShape="RoundRectangle 20"
+                    BackgroundColor="#F2FFFFFF" Stroke="{StaticResource Primary}" StrokeThickness="2"
+                    VerticalOptions="Center">
+                <VerticalStackLayout Spacing="12">
+                    <Label Text="GAME OVER" FontSize="26" FontAttributes="Bold" TextColor="#172033" HorizontalTextAlignment="Center" />
+                    <Label Text="{Binding GameOverText}" FontSize="14" TextColor="#172033" LineBreakMode="WordWrap" />
+                    <Button Text="Play again" Command="{Binding PlayAgainCommand}"
+                            BackgroundColor="{StaticResource Primary}" TextColor="White" FontAttributes="Bold" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Quiz tools -->
+            <Border IsVisible="{Binding IsToolsVisible}" Padding="14" StrokeShape="RoundRectangle 18"
+                    BackgroundColor="#F7FFFFFF" Stroke="{StaticResource MacaronLavender}">
+                <ScrollView>
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="QUIZ TOOLS" FontAttributes="Bold" TextColor="#172033" />
+                        <Button Text="New game" Command="{Binding StartNewGameCommand}"
+                                BackgroundColor="{StaticResource Primary}" TextColor="White" FontAttributes="Bold" />
+                        <Button Text="Create quiz" Command="{Binding CreateQuizCommand}"
+                                BackgroundColor="{StaticResource MacaronMint}" TextColor="{StaticResource MacaronInk}" />
+                        <Button Text="My quizzes" Command="{Binding OpenMyQuizzesCommand}"
+                                BackgroundColor="{StaticResource MacaronLavender}" TextColor="{StaticResource MacaronInk}" />
+                        <Button Text="Open camera" Command="{Binding CaptureQuizImageCommand}"
+                                IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}"
+                                BackgroundColor="{StaticResource MacaronPink}" TextColor="{StaticResource MacaronInk}" />
+                        <Button Text="Import image or PDF" Command="{Binding ImportQuizFromImageCommand}"
+                                IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}"
+                                BackgroundColor="{StaticResource MacaronBlue}" TextColor="{StaticResource MacaronInk}" />
+
+                        <Label Text="HOW TO PLAY" FontAttributes="Bold" FontSize="12" TextColor="#172033" Margin="0,6,0,0" />
+                        <Label FontSize="12" TextColor="#4B5563" LineBreakMode="WordWrap"
+                               Text="1) Place a QUESTION (purple) anywhere. 2) Drop its ANSWER (green) so it touches ONLY that question and both vanish. A wrong answer turns into grey junk. 3) Fill a whole row or column to blast every piece on it. Decoy answers share the same shape, so read before you drop. Streaks multiply your points." />
+
+                        <!-- Review and edit quiz pairs (opens after AI generation) -->
+                        <Border IsVisible="{Binding IsEditorVisible}" Padding="12" StrokeShape="RoundRectangle 14" BackgroundColor="{StaticResource MacaronLavender}">
+                            <VerticalStackLayout Spacing="10">
+                                <Label Text="REVIEW QUIZ" FontAttributes="Bold" TextColor="{StaticResource MacaronInk}" />
+                                <Entry Text="{Binding CustomQuizTitle}" Placeholder="Quiz title" TextColor="#172033" PlaceholderColor="#8A7FA0" />
+                                <Label Text="Complete pairs are used; blank rows are ignored." FontSize="12" TextColor="{StaticResource MacaronInk}" />
+                                <VerticalStackLayout BindableLayout.ItemsSource="{Binding QuizEntries}" Spacing="8">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                                <Entry Grid.Column="0" Text="{Binding Term}" Placeholder="Question" TextColor="#172033" PlaceholderColor="#8A7FA0" />
+                                                <Entry Grid.Column="1" Text="{Binding Definition}" Placeholder="Answer" TextColor="#172033" PlaceholderColor="#8A7FA0" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
+                                <Button Text="Start this quiz" Command="{Binding StartCustomQuizCommand}"
+                                        BackgroundColor="{StaticResource Primary}" TextColor="White" />
+                            </VerticalStackLayout>
+                        </Border>
+
+                        <Button Text="Close" Command="{Binding ToggleToolsCommand}"
+                                BackgroundColor="{StaticResource MacaronPeach}" TextColor="{StaticResource MacaronInk}" />
+                    </VerticalStackLayout>
+                </ScrollView>
+            </Border>
+        </Grid>
+    </Grid>
 </ContentPage>

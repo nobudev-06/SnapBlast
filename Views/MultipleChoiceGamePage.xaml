@@ -17,20 +17,32 @@
 
             <!-- ============ SETUP: create a quiz ============ -->
             <VerticalStackLayout IsVisible="{Binding IsSetupVisible}" Spacing="14">
-                <Label Text="Build a quiz from your notes" Style="{StaticResource Headline}" />
-                <Label Text="Take a photo or import an image or PDF of your study material. Google AI extracts the text and writes multiple-choice questions for you."
+                <Label Text="Build a quiz" Style="{StaticResource Headline}" />
+                <Label Text="Create your own quiz, open one you saved, or let Google AI write questions from a photo or PDF of your notes (online only)."
                        TextColor="#4B5563"
                        LineBreakMode="WordWrap" />
 
                 <FlexLayout Wrap="Wrap">
+                    <Button Text="Create quiz"
+                            Command="{Binding CreateQuizCommand}"
+                            IsEnabled="{Binding IsNotBusy}"
+                            Margin="0,0,8,8" />
+                    <Button Text="My quizzes"
+                            Command="{Binding OpenMyQuizzesCommand}"
+                            IsEnabled="{Binding IsNotBusy}"
+                            BackgroundColor="{StaticResource MacaronLavender}"
+                            TextColor="{StaticResource MacaronInk}"
+                            Margin="0,0,8,8" />
                     <Button Text="Open camera"
                             Command="{Binding CaptureDocumentCommand}"
+                            IsVisible="{Binding IsOnline}"
                             IsEnabled="{Binding IsNotBusy}"
                             BackgroundColor="{StaticResource MacaronPink}"
                             TextColor="{StaticResource MacaronInk}"
                             Margin="0,0,8,8" />
                     <Button Text="Import image or PDF"
                             Command="{Binding ImportDocumentCommand}"
+                            IsVisible="{Binding IsOnline}"
                             IsEnabled="{Binding IsNotBusy}"
                             BackgroundColor="{StaticResource MacaronBlue}"
                             TextColor="{StaticResource MacaronInk}"
@@ -116,4 +128,4 @@
 
         </VerticalStackLayout>
     </ScrollView>
-</ContentPage>  
+</ContentPage>

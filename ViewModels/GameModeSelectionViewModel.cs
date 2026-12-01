@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SnapBlast.Services;
 
@@ -11,16 +11,28 @@ public partial class GameModeSelectionViewModel : ObservableObject
     [ObservableProperty]
     private string greeting = "Choose a game mode";
 
+    [ObservableProperty]
+    private bool isOffline;
+
+    [ObservableProperty]
+    private string signOutText = "Sign out";
+
     public GameModeSelectionViewModel(QuizApiClient apiClient)
     {
         this.apiClient = apiClient;
         Refresh();
     }
 
-    public void Refresh() =>
-        Greeting = string.IsNullOrWhiteSpace(apiClient.DisplayName)
-            ? "Choose a game mode"
-            : $"Welcome, {apiClient.DisplayName}";
+    public void Refresh()
+    {
+        IsOffline = apiClient.IsOffline;
+        SignOutText = IsOffline ? "Sign in" : "Sign out";
+        Greeting = IsOffline
+            ? "Offline mode: AI features are unavailable"
+            : string.IsNullOrWhiteSpace(apiClient.DisplayName)
+                ? "Choose a game mode"
+                : $"Welcome, {apiClient.DisplayName}";
+    }
 
     // "//route" = absolute navigation to a ShellContent route declared in AppShell.xaml.
     [RelayCommand]
