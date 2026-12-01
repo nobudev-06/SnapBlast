@@ -53,11 +53,10 @@
 
 	<ItemGroup>
 		<!-- App Icon -->
-		<MauiIcon Include="Assets\snapblast.svg" />
-		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#E99BB7" />
+		<MauiIcon Include="Resources\AppIcon\appicon.svg" BaseSize="1024, 1024" />
 
 		<!-- Splash Screen -->
-		<MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#E99BB7" BaseSize="128,128" />
+		<MauiSplashScreen Include="Resources\Splash\splash.svg" Color="White"  BaseSize="128,128" />
 
 		<!-- Images -->
 		<MauiImage Include="Resources\Images\*" />
@@ -298,9 +297,5 @@
 		<None Remove="SnapBlast.Api\**\*" />
 		<Content Remove="SnapBlast.Api\**\*" />
 		<MauiXaml Remove="SnapBlast.Api\**\*" />
-	</ItemGroup>
-
-	<ItemGroup>
-	  <None Remove="Assets\SnapBlast.svg" />
 	</ItemGroup>
 </Project>

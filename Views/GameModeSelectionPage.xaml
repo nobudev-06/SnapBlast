@@ -15,11 +15,11 @@
 
             <Border Padding="18" StrokeShape="RoundRectangle 18" BackgroundColor="{StaticResource MacaronLavender}" Stroke="Transparent">
                 <VerticalStackLayout Spacing="8">
-                    <Label Text="Block Blast" FontSize="22" FontAttributes="Bold" TextColor="{StaticResource MacaronInk}" />
+                    <Label Text="Snap Blast" FontSize="22" FontAttributes="Bold" TextColor="{StaticResource MacaronInk}" />
                     <Label Text="Place question and answer blocks on an 8x8 board. Drop each answer next to its question to make both vanish, and fill rows and columns to blast them away. The quiz repeats endlessly."
                            TextColor="{StaticResource MacaronInk}"
                            LineBreakMode="WordWrap" />
-                    <Button Text="Play Block Blast"
+                    <Button Text="Play Snap Blast"
                             Command="{Binding OpenBlockBlastCommand}"
                             BackgroundColor="{StaticResource Primary}"
                             TextColor="White"
