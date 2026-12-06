@@ -19,6 +19,10 @@ public partial class MultipleChoiceViewModel : ObservableObject
     private readonly LocalQuizStore store;
     private List<MultipleChoiceQuestion> questions = [];
     private int currentIndex;
+    private string activeQuizId="sample-multiplechoice";
+    private readonly System.Diagnostics.Stopwatch sessionTimer=new(), responseTimer=new();
+    [RelayCommand] private Task ReviewMistakes() => Shell.Current.GoToAsync($"quizlibrary?screen=review&id={Uri.EscapeDataString(activeQuizId)}");
+    [RelayCommand] private Task PracticeMistakes() => Shell.Current.GoToAsync($"studyplay?mode=Identification&practice=1&id={Uri.EscapeDataString(activeQuizId)}");
 
     public MultipleChoiceViewModel(QuizApiClient apiClient, LocalQuizStore store)
     {
@@ -66,6 +70,7 @@ public partial class MultipleChoiceViewModel : ObservableObject
     [RelayCommand]
     private void UseSampleQuiz()
     {
+        activeQuizId="sample-multiplechoice";
         BeginQuiz("Networking basics (sample)",
         [
             new("What is the purpose of DNS?", "Translates domain names into IP addresses",
@@ -80,7 +85,7 @@ public partial class MultipleChoiceViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task CreateQuiz() => Shell.Current.GoToAsync($"quizeditor?mode={QuizMode.MultipleChoice}");
+    private Task CreateQuiz() => Shell.Current.GoToAsync($"quizeditor?mode={QuizMode.MultipleChoice}&target=MultipleChoice");
 
     [RelayCommand]
     private Task OpenMyQuizzes() => Shell.Current.GoToAsync($"quizlibrary?mode={QuizMode.MultipleChoice}");
@@ -110,6 +115,7 @@ public partial class MultipleChoiceViewModel : ObservableObject
             return;
         }
 
+        activeQuizId=saved.Id;
         BeginQuiz(saved.Title, playable);
     }
 
@@ -193,7 +199,7 @@ public partial class MultipleChoiceViewModel : ObservableObject
                     .Take(3)
                     .ToList();
 
-                if (wrong.Count > 0)
+                if (wrong.Count == 3)
                 {
                     built.Add(new MultipleChoiceQuestion(question, answer, wrong));
                 }
@@ -205,11 +211,14 @@ public partial class MultipleChoiceViewModel : ObservableObject
                 return;
             }
 
-            BeginQuiz(string.IsNullOrWhiteSpace(generated.Title) ? "Generated quiz" : generated.Title, built);
+            if(built.Count!=generated.Blocks.Count) throw new InvalidOperationException("Some AI questions did not have exactly four choices. Please retry; nothing was discarded.");
+            var saved = new SavedQuiz {Title=string.IsNullOrWhiteSpace(generated.Title)?"Generated quiz":generated.Title,Mode=QuizMode.MultipleChoice,Items=built.Select(b=>new SavedQuestion{Question=b.Question,Answer=b.CorrectAnswer,WrongAnswers=b.WrongAnswers.ToList()}).ToList()};
+            await store.SaveAsync(saved);
+            await Shell.Current.GoToAsync($"quizeditor?mode=MultipleChoice&id={saved.Id}&target=MultipleChoice");
         }
         catch (Exception exception)
         {
-            StatusMessage = $"Quiz generation failed: {exception.Message}";
+            StatusMessage = StudyErrors.Friendly(exception);
         }
         finally
         {
@@ -221,6 +230,7 @@ public partial class MultipleChoiceViewModel : ObservableObject
 
     private void BeginQuiz(string title, IEnumerable<MultipleChoiceQuestion> source)
     {
+        sessionTimer.Restart();
         questions = source.OrderBy(_ => Random.Shared.Next()).ToList();
         QuizTitle = title;
         Score = 0;
@@ -231,6 +241,7 @@ public partial class MultipleChoiceViewModel : ObservableObject
 
     private void ShowQuestion()
     {
+        responseTimer.Restart();
         var question = questions[currentIndex];
         QuestionText = question.Question;
         ProgressText = $"{currentIndex + 1} of {questions.Count}";
@@ -255,6 +266,10 @@ public partial class MultipleChoiceViewModel : ObservableObject
     {
         if (IsAnswered) return; // ignore extra taps once answered
         IsAnswered = true;
+        responseTimer.Stop();
+        var item=questions[currentIndex];
+        StudyProgress.Attempt(activeQuizId,QuizTitle,"MultipleChoice",item.Question,item.CorrectAnswer,selected.IsCorrect,responseTimer.Elapsed.TotalSeconds,selected.DisplayText);
+        StudyFeedback.Play(selected.IsCorrect?"correct":"wrong");
 
         foreach (var option in Options)
         {
@@ -282,6 +297,9 @@ public partial class MultipleChoiceViewModel : ObservableObject
         {
             var percent = questions.Count == 0 ? 0 : Score * 100 / questions.Count;
             ResultText = $"You got {Score} of {questions.Count} correct ({percent}%).";
+            sessionTimer.Stop();
+            StudyProgress.Session(activeQuizId,QuizTitle,"MultipleChoice",Score,Score,questions.Count-Score,sessionTimer.Elapsed.TotalSeconds);
+            StudyFeedback.Play("over");
             Stage = GameStage.Finished;
             return;
         }
@@ -301,6 +319,6 @@ public partial class MultipleChoiceViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task BackToMenu() => Shell.Current.GoToAsync("//gamemode_selection");
+    private Task BackToMenu() { NewQuiz(); return Shell.Current.GoToAsync("//gamemode_selection"); }
 }
 

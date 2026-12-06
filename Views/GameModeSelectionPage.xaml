@@ -1,58 +1,29 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             x:Class="SnapBlast.Views.GameModeSelectionPage"
-             Title="Choose a game"
-             BackgroundColor="{StaticResource MacaronBackground}">
-    <ScrollView>
-        <VerticalStackLayout Padding="20,32" Spacing="18">
-
-            <Label Text="SNAPBLAST" FontSize="14" CharacterSpacing="3" TextColor="{StaticResource Primary}" />
-            <Label Text="{Binding Greeting}" Style="{StaticResource Headline}" />
-            <Label Text="Pick a game mode. Both can turn a photo or PDF of your notes into a quiz using Google AI, or you can build your own quizzes and play offline."
-                   TextColor="#4B5563"
-                   LineBreakMode="WordWrap" />
-
-            <Border Padding="18" StrokeShape="RoundRectangle 18" BackgroundColor="{StaticResource MacaronLavender}" Stroke="Transparent">
-                <VerticalStackLayout Spacing="8">
-                    <Label Text="Snap Blast" FontSize="22" FontAttributes="Bold" TextColor="{StaticResource MacaronInk}" />
-                    <Label Text="Place question and answer blocks on an 8x8 board. Drop each answer next to its question to make both vanish, and fill rows and columns to blast them away. The quiz repeats endlessly."
-                           TextColor="{StaticResource MacaronInk}"
-                           LineBreakMode="WordWrap" />
-                    <Button Text="Play Snap Blast"
-                            Command="{Binding OpenBlockBlastCommand}"
-                            BackgroundColor="{StaticResource Primary}"
-                            TextColor="White"
-                            FontAttributes="Bold"
-                            HorizontalOptions="Start" />
-                </VerticalStackLayout>
-            </Border>
-
-            <Border Padding="18" StrokeShape="RoundRectangle 18" BackgroundColor="{StaticResource MacaronMint}" Stroke="Transparent">
-                <VerticalStackLayout Spacing="8">
-                    <Label Text="Multiple Choice" FontSize="22" FontAttributes="Bold" TextColor="{StaticResource MacaronInk}" />
-                    <Label Text="A classic quiz: read the question, pick the right answer. Build your own quiz or let Google AI write one from your notes."
-                           TextColor="{StaticResource MacaronInk}"
-                           LineBreakMode="WordWrap" />
-                    <Button Text="Play Multiple Choice"
-                            Command="{Binding OpenMultipleChoiceCommand}"
-                            BackgroundColor="{StaticResource Primary}"
-                            TextColor="White"
-                            FontAttributes="Bold"
-                            HorizontalOptions="Start" />
-                </VerticalStackLayout>
-            </Border>
-
-            <Label Text="Offline mode: AI features are unavailable. Your saved quizzes still work."
-                   IsVisible="{Binding IsOffline}"
-                   TextColor="#4B5563"
-                   LineBreakMode="WordWrap" />
-
-            <Button Text="{Binding SignOutText}"
-                    Command="{Binding SignOutCommand}"
-                    BackgroundColor="{StaticResource MacaronPeach}"
-                    TextColor="{StaticResource MacaronInk}"
-                    HorizontalOptions="Start" />
-        </VerticalStackLayout>
-    </ScrollView>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="SnapBlast.Views.GameModeSelectionPage" Title="SnapBlast" BackgroundColor="{AppThemeBinding Light=#F7F3FB, Dark=#171421}">
+    <ScrollView><VerticalStackLayout Padding="20,26" Spacing="14">
+        <Label Text="SNAPBLAST" FontSize="30" FontAttributes="Bold" CharacterSpacing="2" TextColor="{AppThemeBinding Light=#7654B8, Dark=#BCA4F4}" />
+        <Label Text="{Binding Greeting}" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+        <Label Text="Import. Play. Review. Improve." TextColor="{AppThemeBinding Light=#625772, Dark=#D4C9E4}" />
+        <Border Padding="16" StrokeShape="RoundRectangle 16" StrokeThickness="0" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}"><VerticalStackLayout Spacing="8">
+            <Label Text="Your study library" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+            <Label Text="Create, generate, organize and share quizzes for any compatible game." TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+            <Button Text="Open quiz library" Command="{Binding OpenLibraryCommand}" BackgroundColor="#7654B8" TextColor="White" CornerRadius="14" />
+        </VerticalStackLayout></Border>
+        <Label Text="Game modes" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="10">
+            <Button Text="Block Blast" Command="{Binding OpenBlockBlastCommand}" HeightRequest="78" CornerRadius="14" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+            <Button Grid.Column="1" Text="Multiple Choice" Command="{Binding OpenMultipleChoiceCommand}" HeightRequest="78" CornerRadius="14" BackgroundColor="{AppThemeBinding Light=#D5EDE1, Dark=#284B40}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+            <Button Grid.Row="1" Text="Flashcards" Command="{Binding OpenFlashcardsCommand}" HeightRequest="78" CornerRadius="14" BackgroundColor="{AppThemeBinding Light=#F9E9C6, Dark=#554329}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+            <Button Grid.Row="1" Grid.Column="1" Text="Identification" Command="{Binding OpenIdentificationCommand}" HeightRequest="78" CornerRadius="14" BackgroundColor="{AppThemeBinding Light=#DDE9FB, Dark=#30445D}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+        </Grid>
+        <Button Text="Study analytics" Command="{Binding OpenProgressCommand}" BackgroundColor="#7654B8" TextColor="White" CornerRadius="14" />
+        <Button Text="Review and practice mistakes" Command="{Binding OpenMistakesCommand}" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" CornerRadius="14" />
+        <Border Padding="14" StrokeThickness="0" StrokeShape="RoundRectangle 16" BackgroundColor="{AppThemeBinding Light=White, Dark=#282234}"><VerticalStackLayout Spacing="8">
+            <Label Text="Preferences" FontSize="18" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+            <Grid ColumnDefinitions="*,Auto"><Label Text="Dark mode" VerticalOptions="Center" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" /><Switch Grid.Column="1" IsToggled="{Binding DarkMode, Mode=TwoWay}" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><Label Text="Sound effects (Android)" VerticalOptions="Center" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" /><Switch Grid.Column="1" IsToggled="{Binding SoundEnabled, Mode=TwoWay}" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><Label Text="Haptic feedback" VerticalOptions="Center" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" /><Switch Grid.Column="1" IsToggled="{Binding HapticsEnabled, Mode=TwoWay}" /></Grid>
+        </VerticalStackLayout></Border>
+        <Button Text="{Binding SignOutText}" Command="{Binding SignOutCommand}" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+    </VerticalStackLayout></ScrollView>
 </ContentPage>

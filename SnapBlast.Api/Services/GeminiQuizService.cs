@@ -37,6 +37,7 @@ public sealed class GeminiQuizService(HttpClient httpClient, IOptions<GeminiOpti
             throw new InvalidOperationException("Gemini returned no result (the document may have been blocked).");
         }
 
+        if(candidates[0].TryGetProperty("finishReason",out var reason) && reason.GetString()=="MAX_TOKENS") throw new InvalidOperationException("Gemini ran out of output tokens. Try a smaller source section.");
         var text = candidates[0].GetProperty("content").GetProperty("parts")[0].GetProperty("text").GetString();
         return JsonSerializer.Deserialize<GeneratedQuizPayload>(StripCodeFence(text ?? string.Empty), JsonOptions)
             ?? throw new InvalidOperationException("Gemini returned an empty quiz.");

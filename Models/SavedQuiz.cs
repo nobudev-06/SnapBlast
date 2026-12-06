@@ -14,12 +14,12 @@ public static class QuizLimits
     // Block Blast needs at least two pairs (a decoy is another pair's text). The game cycles through
     // the pairs endlessly, so there is no board-size limit any more.
     public const int MinBlockBlastPairs = 2;
-    public const int MaxBlockBlastPairs = 50;
+    public const int MaxBlockBlastPairs = 10000;
 
     public const int MinQuestions = 1;
-    public const int MaxQuestions = 50;
+    public const int MaxQuestions = 10000;
 
-    public const int MinWrongAnswers = 1;
+    public const int MinWrongAnswers = 3;
     public const int MaxWrongAnswers = 3;
 }
 
@@ -31,6 +31,7 @@ public sealed class SavedQuiz
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Title { get; set; } = string.Empty;
+    public string Subject { get; set; } = "Unsorted";
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public QuizMode Mode { get; set; }
@@ -47,7 +48,7 @@ public sealed class SavedQuiz
     };
 
     public List<MultipleChoiceQuestion> ToMultipleChoiceQuestions() => Items
-        .Where(item => item.WrongAnswers.Count > 0)
+        .Where(item => item.WrongAnswers.Distinct(StringComparer.OrdinalIgnoreCase).Count() == 3 && !item.WrongAnswers.Any(x => string.IsNullOrWhiteSpace(x) || x.Equals(item.Answer,StringComparison.OrdinalIgnoreCase)))
         .Select(item => new MultipleChoiceQuestion(item.Question, item.Answer, item.WrongAnswers.ToArray()))
         .ToList();
 }
@@ -58,3 +59,4 @@ public sealed class SavedQuestion
     public string Answer { get; set; } = string.Empty;
     public List<string> WrongAnswers { get; set; } = [];
 }
+

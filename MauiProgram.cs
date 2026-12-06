@@ -24,7 +24,7 @@ namespace SnapBlast
             {
                 var client = new HttpClient
                 {
-                    BaseAddress = new Uri(ApiSettings.BaseUrl)
+                    BaseAddress = new Uri(ApiSettings.BaseUrl), Timeout = TimeSpan.FromMinutes(4)
                 };
                 return new QuizApiClient(client);
             });
@@ -48,6 +48,8 @@ namespace SnapBlast
 
             builder.Services.AddTransient<QuizLibraryViewModel>();
             builder.Services.AddTransient<QuizLibraryPage>();
+            builder.Services.AddTransient<StudyLibraryPage>();
+            builder.Services.AddTransient<StudyPlayPage>();
 
             builder.Services.AddTransient<QuizEditorViewModel>();
             builder.Services.AddTransient<QuizEditorPage>();
@@ -60,3 +62,4 @@ namespace SnapBlast
         }
     }
 }
+

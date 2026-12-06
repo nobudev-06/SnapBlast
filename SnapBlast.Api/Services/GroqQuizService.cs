@@ -81,6 +81,7 @@ public sealed class GroqQuizService(HttpClient httpClient, IOptions<GroqOptions>
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
         var choices = json.RootElement.GetProperty("choices");
         if (choices.GetArrayLength() == 0) throw new InvalidOperationException("Groq returned no quiz.");
+        if(choices[0].TryGetProperty("finish_reason",out var finish) && finish.GetString()=="length") throw new InvalidOperationException("Groq ran out of output tokens. Try Gemini or a smaller source section.");
         var textResult = choices[0].GetProperty("message").GetProperty("content").GetString();
         return JsonSerializer.Deserialize<GeneratedQuizPayload>(GeminiQuizService.StripCodeFence(textResult ?? ""), JsonOptions)
             ?? throw new InvalidOperationException("Groq returned an empty quiz.");

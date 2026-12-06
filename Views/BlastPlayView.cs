@@ -729,10 +729,10 @@ public sealed class BlastPlayView : GraphicsView
 
         private void DrawBoardBase(ICanvas canvas, RectF board, float cell)
         {
-            canvas.FillColor = BoardBackground;
+            canvas.FillColor = Application.Current?.RequestedTheme == AppTheme.Dark ? Color.FromArgb("#332B45") : BoardBackground;
             canvas.FillRoundedRectangle(board.Left - 4f, board.Top - 4f, board.Width + 8f, board.Height + 8f, 16f);
 
-            canvas.FillColor = EmptyCell;
+            canvas.FillColor = Application.Current?.RequestedTheme == AppTheme.Dark ? Color.FromArgb("#443857") : EmptyCell;
             for (var row = 0; row < BlastEngine.BoardSize; row++)
             {
                 for (var column = 0; column < BlastEngine.BoardSize; column++)
@@ -1012,3 +1012,4 @@ public sealed class BlastPlayView : GraphicsView
         }
     }
 }
+

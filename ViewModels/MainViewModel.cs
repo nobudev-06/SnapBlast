@@ -9,7 +9,7 @@ namespace SnapBlast.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    private Quiz quiz = new()
+    private static Quiz SampleQuiz() => new()
     {
         Title = "Networking basics",
         Blocks =
@@ -22,7 +22,16 @@ public partial class MainViewModel : ObservableObject
         ]
     };
 
+    private Quiz quiz = SampleQuiz();
     private readonly BlastEngine engine = new();
+    private string activeQuizId = "sample-blockblast";
+    private readonly System.Diagnostics.Stopwatch sessionTimer = new();
+    [ObservableProperty] private bool isPlaying;
+    [RelayCommand] private void ShowSetup() { IsPlaying=false; IsGameOver=false; IsToolsVisible=false; StatusMessage="Choose how to start your quiz."; }
+    [RelayCommand] private void UseSampleQuiz() { activeQuizId="sample-blockblast"; quiz=SampleQuiz(); Title=quiz.Title; StartNewGame(); }
+    [RelayCommand] private Task ReviewMistakes() => Shell.Current.GoToAsync($"quizlibrary?screen=review&id={Uri.EscapeDataString(activeQuizId)}");
+    [RelayCommand] private Task PracticeMistakes() => Shell.Current.GoToAsync($"studyplay?mode=Identification&practice=1&id={Uri.EscapeDataString(activeQuizId)}");
+
     private readonly QuizApiClient apiClient;
     private readonly LocalQuizStore store;
 
@@ -111,7 +120,7 @@ public partial class MainViewModel : ObservableObject
             QuizEntries[index].Term = quiz.Blocks[index].Term;
             QuizEntries[index].Definition = quiz.Blocks[index].Definition;
         }
-        StartNewGame();
+        ShowSetup();
     }
 
     public BlastEngine Engine => engine;
@@ -120,7 +129,7 @@ public partial class MainViewModel : ObservableObject
     public event Action<BlastPlaceResult>? MoveResolved;
 
     [RelayCommand]
-    private Task BackToMenu() => Shell.Current.GoToAsync("//gamemode_selection");
+    private Task BackToMenu() { ShowSetup(); return Shell.Current.GoToAsync("//gamemode_selection"); }
 
     [RelayCommand]
     private void ToggleTools() => IsToolsVisible = !IsToolsVisible;
@@ -132,7 +141,7 @@ public partial class MainViewModel : ObservableObject
     private Task CreateQuiz()
     {
         IsToolsVisible = false;
-        return Shell.Current.GoToAsync($"quizeditor?mode={QuizMode.BlockBlast}");
+        return Shell.Current.GoToAsync($"quizeditor?mode={QuizMode.BlockBlast}&target=BlockBlast");
     }
 
     [RelayCommand]
@@ -155,7 +164,7 @@ public partial class MainViewModel : ObservableObject
 
         store.PendingPlayId = null;
         var saved = await store.GetAsync(id);
-        if (saved is not { Mode: QuizMode.BlockBlast })
+        if (saved is null)
         {
             return;
         }
@@ -167,6 +176,7 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
+        activeQuizId = saved.Id;
         quiz = loaded;
         Title = loaded.Title;
         CustomQuizTitle = loaded.Title;
@@ -254,32 +264,18 @@ public partial class MainViewModel : ObservableObject
             var generated = await apiClient.GenerateQuizAsync(file, null, CancellationToken.None, SelectedAiProvider);
             if (generated is null || generated.Blocks.Count == 0)
             {
-                StatusMessage = "The AI returned no quiz pairs. You can enter the pairs manually.";
-                IsEditorVisible = true;
-                IsToolsVisible = true;
+                StatusMessage = "The AI returned no quiz pairs. Try again or enter pairs manually.";
                 return;
             }
 
-            CustomQuizTitle = generated.Title;
-            QuizEntries.Clear();
-            foreach (var block in generated.Blocks.Take(32))
-            {
-                QuizEntries.Add(new QuizEntryViewModel
-                {
-                    Term = block.Term,
-                    Definition = block.Definition
-                });
-            }
-
-            StatusMessage = $"Generated {generated.Blocks.Count} quiz pairs. Review them before starting the game.";
-            IsEditorVisible = true;
-            IsToolsVisible = true;
+            var saved = new SavedQuiz { Title=generated.Title, Mode=QuizMode.BlockBlast, Items=generated.Blocks.Select(b=>new SavedQuestion{Question=b.Term,Answer=b.Definition}).ToList() };
+            await store.SaveAsync(saved);
+            StatusMessage = $"Generated {saved.Items.Count} pairs. Review them before playing.";
+            await Shell.Current.GoToAsync($"quizeditor?mode=BlockBlast&id={saved.Id}&target=BlockBlast");
         }
         catch (Exception exception)
         {
-            StatusMessage = $"Quiz generation failed: {exception.Message}";
-            IsEditorVisible = true;
-            IsToolsVisible = true;
+            StatusMessage = StudyErrors.Friendly(exception);
         }
         finally
         {
@@ -319,8 +315,10 @@ public partial class MainViewModel : ObservableObject
     private void StartNewGame()
     {
         engine.StartNewGame(quiz.Blocks);
+        IsPlaying=true;
+        sessionTimer.Restart();
         Hearts = engine.Hearts;
-        BestScore = Preferences.Default.Get(BestScoreKey(), 0);
+        BestScore = Preferences.Default.Get(BestScoreKey(), Preferences.Default.Get($"snapblast_best_{quiz.Title}",0));
         Score = 0;
         MatchedPairs = 0;
         Combo = 0;
@@ -343,7 +341,7 @@ public partial class MainViewModel : ObservableObject
 
     public bool TryPlacePiece(BlastPiece piece, int row, int column)
     {
-        if (IsBusy || IsGameOver) return false;
+        if (IsBusy || IsGameOver || !IsPlaying) return false;
         var result = engine.Place(piece, row, column);
         if (!result.Success)
         {
@@ -365,6 +363,12 @@ public partial class MainViewModel : ObservableObject
             Preferences.Default.Set(BestScoreKey(), BestScore);
         }
 
+        if(result.Placed is { } placed && (result.WrongMatch || result.LinkedPieces.Count>0))
+        {
+            var b=engine.Blocks[placed.PairIndex];
+            StudyProgress.Attempt(activeQuizId,quiz.Title,"BlockBlast",b.Term,b.Definition,!result.WrongMatch, given: result.WrongMatch?"Placed next to an incorrect question":"Matched");
+        }
+        if(!result.GameOver) { if(result.WrongMatch) StudyFeedback.Play("wrong"); else if(result.ClearedRows.Count+result.ClearedColumns.Count>0) StudyFeedback.Play("clear"); else if(result.LinkedPieces.Count>0) StudyFeedback.Play("correct"); }
         if (result.GameOver)
         {
             FinishGame();
@@ -424,9 +428,13 @@ public partial class MainViewModel : ObservableObject
     private void FinishGame()
     {
         IsGameOver = true;
+        sessionTimer.Stop();
+        StudyFeedback.Play("over");
 
         var reason = engine.Hearts == 0 ? "All three hearts lost." : "No pieces fit on the board.";
-        var text = reason + "\n\n" + $"Score {engine.Score} (best {BestScore})\n" +
+        StudyProgress.Session(activeQuizId,quiz.Title,"BlockBlast",engine.Score,engine.MatchedPairs,engine.WrongMatches,sessionTimer.Elapsed.TotalSeconds,engine.BestStreak,engine.LinesCleared,reason);
+        var total=engine.MatchedPairs+engine.WrongMatches;
+        var text = $"{(total==0?"No matches attempted":$"Match accuracy: {100.0*engine.MatchedPairs/total:F1}%")} • {engine.LinesCleared} lines cleared\n{sessionTimer.Elapsed:mm\\:ss} elapsed\n" + reason + "\n\n" + $"Score {engine.Score} (best {BestScore})\n" +
                    $"Matches {engine.MatchedPairs}  •  Wrong {engine.WrongMatches}  •  Best streak {engine.BestStreak}";
 
         var review = engine.MissedPairs
@@ -441,6 +449,6 @@ public partial class MainViewModel : ObservableObject
         GameOverText = text;
     }
 
-    private string BestScoreKey() => $"snapblast_best_{quiz.Title}";
+    private string BestScoreKey() => $"snapblast_best_{activeQuizId}";
 }
 

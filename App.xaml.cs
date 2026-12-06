@@ -10,7 +10,7 @@ namespace SnapBlast
 
             // The pages use fixed light colours, so ignore the system dark theme
             // (otherwise default text turns white on light surfaces).
-            UserAppTheme = AppTheme.Light;
+            UserAppTheme = Preferences.Default.Get("study_dark", false) ? AppTheme.Dark : AppTheme.Light;
         }
 
         protected override Window CreateWindow(IActivationState? activationState)
@@ -19,3 +19,4 @@ namespace SnapBlast
         }
     }
 }
+

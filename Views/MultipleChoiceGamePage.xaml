@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="SnapBlast.Views.MultipleChoiceGamePage"
              Title="Multiple Choice"
-             BackgroundColor="{StaticResource MacaronBackground}">
+             BackgroundColor="{AppThemeBinding Light=#F7F3FB, Dark=#171421}">
     <ScrollView>
         <VerticalStackLayout Padding="20,18" Spacing="14">
 
@@ -11,21 +11,21 @@
                 <Label Text="MULTIPLE CHOICE" FontSize="14" CharacterSpacing="3" TextColor="{StaticResource Primary}" VerticalOptions="Center" />
                 <Button Grid.Column="1" Text="Menu" IsEnabled="{Binding IsNotBusy}"
                         Command="{Binding BackToMenuCommand}"
-                        BackgroundColor="{StaticResource MacaronPeach}"
-                        TextColor="{StaticResource MacaronInk}" />
+                        BackgroundColor="{AppThemeBinding Light=#F9E0D5, Dark=#533B33}"
+                        TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
             </Grid>
 
             <!-- ============ SETUP: create a quiz ============ -->
             <VerticalStackLayout IsVisible="{Binding IsSetupVisible}" Spacing="14">
                 <Label Text="Build a quiz" Style="{StaticResource Headline}" />
                 <Label Text="Create your own quiz, open one you saved, or let your chosen AI write questions from a photo or PDF of your notes (online only)."
-                       TextColor="#4B5563"
+                       TextColor="{AppThemeBinding Light=#4B5563, Dark=#D4C9E4}"
                        LineBreakMode="WordWrap" />
 
                 <VerticalStackLayout IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}" Spacing="4">
-                            <Label Text="AI provider" FontAttributes="Bold" TextColor="#172033" />
-                            <Picker ItemsSource="{Binding AiProviders}" SelectedItem="{Binding SelectedAiProvider, Mode=TwoWay}" TextColor="#172033" />
-                            <Label Text="Gemini: full PDFs and photos. Groq: photos and short text PDFs." FontSize="11" TextColor="#4B5563" LineBreakMode="WordWrap" />
+                            <Label Text="AI provider" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" />
+                            <Picker ItemsSource="{Binding AiProviders}" SelectedItem="{Binding SelectedAiProvider, Mode=TwoWay}" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" />
+                            <Label Text="Gemini: full PDFs and photos. Groq: photos and short text PDFs." FontSize="11" TextColor="{AppThemeBinding Light=#4B5563, Dark=#D4C9E4}" LineBreakMode="WordWrap" />
                         </VerticalStackLayout>
                 <FlexLayout Wrap="Wrap">
                     <Button Text="Create quiz"
@@ -35,38 +35,38 @@
                     <Button Text="My quizzes"
                             Command="{Binding OpenMyQuizzesCommand}"
                             IsEnabled="{Binding IsNotBusy}"
-                            BackgroundColor="{StaticResource MacaronLavender}"
-                            TextColor="{StaticResource MacaronInk}"
+                            BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}"
+                            TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}"
                             Margin="0,0,8,8" />
                     <Button Text="Open camera"
                             Command="{Binding CaptureDocumentCommand}"
                             IsVisible="{Binding IsOnline}"
                             IsEnabled="{Binding IsNotBusy}"
-                            BackgroundColor="{StaticResource MacaronPink}"
-                            TextColor="{StaticResource MacaronInk}"
+                            BackgroundColor="{AppThemeBinding Light=#F6DCE9, Dark=#553343}"
+                            TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}"
                             Margin="0,0,8,8" />
                     <Button Text="Import image or PDF"
                             Command="{Binding ImportDocumentCommand}"
                             IsVisible="{Binding IsOnline}"
                             IsEnabled="{Binding IsNotBusy}"
-                            BackgroundColor="{StaticResource MacaronBlue}"
-                            TextColor="{StaticResource MacaronInk}"
+                            BackgroundColor="{AppThemeBinding Light=#DDE9FB, Dark=#30445D}"
+                            TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}"
                             Margin="0,0,8,8" />
                     <Button Text="Try a sample quiz"
                             Command="{Binding UseSampleQuizCommand}"
                             IsEnabled="{Binding IsNotBusy}"
-                            BackgroundColor="{StaticResource MacaronButter}"
-                            TextColor="{StaticResource MacaronInk}"
+                            BackgroundColor="{AppThemeBinding Light=#F9E9C6, Dark=#554329}"
+                            TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}"
                             Margin="0,0,8,8" />
                 </FlexLayout>
 
-                <Border IsVisible="{Binding IsBusy}" Padding="14" BackgroundColor="White" StrokeShape="RoundRectangle 14">
+                <Border IsVisible="{Binding IsBusy}" Padding="14" BackgroundColor="{AppThemeBinding Light=White, Dark=#282234}" StrokeShape="RoundRectangle 14">
                     <HorizontalStackLayout Spacing="12" HorizontalOptions="Center">
                         <ActivityIndicator IsRunning="{Binding IsBusy}" Color="{StaticResource Primary}" WidthRequest="32" HeightRequest="32" />
-                        <Label Text="Generating your quiz…" FontAttributes="Bold" TextColor="#172033" VerticalOptions="Center" />
+                        <Label Text="Generating your quiz…" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" VerticalOptions="Center" />
                     </HorizontalStackLayout>
                 </Border>
-                <Label Text="{Binding StatusMessage}" TextColor="#4B5563" LineBreakMode="WordWrap" />
+                <Label Text="{Binding StatusMessage}" TextColor="{AppThemeBinding Light=#4B5563, Dark=#D4C9E4}" LineBreakMode="WordWrap" />
             </VerticalStackLayout>
 
             <!-- ============ PLAYING ============ -->
@@ -74,10 +74,10 @@
                 <Label Text="{Binding QuizTitle}" Style="{StaticResource Headline}" />
 
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                    <Border Grid.Column="0" Padding="12" StrokeShape="RoundRectangle 12" BackgroundColor="{StaticResource MacaronButter}" Stroke="Transparent">
+                    <Border Grid.Column="0" Padding="12" StrokeShape="RoundRectangle 12" BackgroundColor="{AppThemeBinding Light=#F9E9C6, Dark=#554329}" Stroke="Transparent">
                         <VerticalStackLayout>
-                            <Label Text="PROGRESS" FontSize="11" TextColor="#815B00" />
-                            <Label Text="{Binding ProgressText}" FontSize="16" FontAttributes="Bold" TextColor="#815B00" />
+                            <Label Text="PROGRESS" FontSize="11" TextColor="{AppThemeBinding Light=#815B00, Dark=#FFE7A8}" />
+                            <Label Text="{Binding ProgressText}" FontSize="16" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#815B00, Dark=#FFE7A8}" />
                         </VerticalStackLayout>
                     </Border>
                     <Border Grid.Column="1" Padding="12" StrokeShape="RoundRectangle 12" BackgroundColor="{StaticResource Primary}" Stroke="Transparent">
@@ -88,8 +88,8 @@
                     </Border>
                 </Grid>
 
-                <Border Padding="16" StrokeShape="RoundRectangle 16" BackgroundColor="{StaticResource MacaronLavender}" Stroke="Transparent">
-                    <Label Text="{Binding QuestionText}" FontSize="18" FontAttributes="Bold" TextColor="{StaticResource MacaronInk}" LineBreakMode="WordWrap" />
+                <Border Padding="16" StrokeShape="RoundRectangle 16" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}" Stroke="Transparent">
+                    <Label Text="{Binding QuestionText}" FontSize="18" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" LineBreakMode="WordWrap" />
                 </Border>
 
                 <!-- Each option is its own view model with its own SelectCommand and FillColor -->
@@ -106,7 +106,7 @@
                     </BindableLayout.ItemTemplate>
                 </VerticalStackLayout>
 
-                <Label Text="{Binding FeedbackText}" FontAttributes="Bold" FontSize="15" TextColor="{StaticResource MacaronInk}" LineBreakMode="WordWrap" IsVisible="{Binding IsAnswered}" />
+                <Label Text="{Binding FeedbackText}" FontAttributes="Bold" FontSize="15" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" LineBreakMode="WordWrap" IsVisible="{Binding IsAnswered}" />
                 <Button Text="{Binding NextButtonText}"
                         Command="{Binding NextQuestionCommand}"
                         IsVisible="{Binding IsAnswered}"
@@ -119,9 +119,11 @@
             <!-- ============ FINISHED ============ -->
             <VerticalStackLayout IsVisible="{Binding IsFinishedVisible}" Spacing="14">
                 <Label Text="Quiz complete!" Style="{StaticResource Headline}" />
-                <Border Padding="18" StrokeShape="RoundRectangle 16" BackgroundColor="{StaticResource MacaronMint}" Stroke="Transparent">
-                    <Label Text="{Binding ResultText}" FontSize="20" FontAttributes="Bold" TextColor="#245B42" LineBreakMode="WordWrap" />
+                <Border Padding="18" StrokeShape="RoundRectangle 16" BackgroundColor="{AppThemeBinding Light=#D5EDE1, Dark=#284B40}" Stroke="Transparent">
+                    <Label Text="{Binding ResultText}" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#245B42, Dark=#C6F1D8}" LineBreakMode="WordWrap" />
                 </Border>
+                <Button Text="Review mistakes" Command="{Binding ReviewMistakesCommand}" />
+                <Button Text="Practice mistakes" Command="{Binding PracticeMistakesCommand}" />
                 <FlexLayout Wrap="Wrap">
                     <Button Text="Play again"
                             Command="{Binding RestartCommand}"
@@ -130,8 +132,8 @@
                             Margin="0,0,8,8" />
                     <Button Text="New quiz"
                             Command="{Binding NewQuizCommand}"
-                            BackgroundColor="{StaticResource MacaronBlue}"
-                            TextColor="{StaticResource MacaronInk}"
+                            BackgroundColor="{AppThemeBinding Light=#DDE9FB, Dark=#30445D}"
+                            TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}"
                             Margin="0,0,8,8" />
                 </FlexLayout>
             </VerticalStackLayout>

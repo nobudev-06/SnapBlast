@@ -21,13 +21,13 @@ public sealed class LocalQuizStore
     /// </summary>
     public string? PendingPlayId { get; set; }
 
-    public async Task<IReadOnlyList<SavedQuiz>> GetAllAsync(QuizMode mode)
+    public async Task<IReadOnlyList<SavedQuiz>> GetAllAsync(QuizMode? mode = null)
     {
         await gate.WaitAsync();
         try
         {
             var all = await LoadAsync();
-            return all.Where(quiz => quiz.Mode == mode).OrderByDescending(quiz => quiz.UpdatedUtc).ToList();
+            return all.Where(quiz => mode is null || quiz.Mode == mode).OrderByDescending(quiz => quiz.UpdatedUtc).ToList();
         }
         finally
         {
@@ -55,7 +55,7 @@ public sealed class LocalQuizStore
         await gate.WaitAsync();
         try
         {
-            var all = await LoadAsync();
+            var all = (await LoadAsync()).ToList();
             quiz.UpdatedUtc = DateTime.UtcNow;
 
             var index = all.FindIndex(existing => existing.Id == quiz.Id);
@@ -69,6 +69,7 @@ public sealed class LocalQuizStore
             }
 
             await PersistAsync(all);
+            quizzes = all;
         }
         finally
         {
@@ -81,10 +82,11 @@ public sealed class LocalQuizStore
         await gate.WaitAsync();
         try
         {
-            var all = await LoadAsync();
+            var all = (await LoadAsync()).ToList();
             if (all.RemoveAll(quiz => quiz.Id == id) > 0)
             {
                 await PersistAsync(all);
+                quizzes = all;
             }
         }
         finally
@@ -109,13 +111,11 @@ public sealed class LocalQuizStore
                 return quizzes;
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
-            // Unreadable file: keep a copy so nothing is silently lost, then start fresh.
+            // Do not overwrite an unreadable library with an empty one.
             try { File.Copy(filePath, filePath + ".corrupt", overwrite: true); } catch (IOException) { }
-        }
-        catch (IOException)
-        {
+            throw new InvalidOperationException("Saved quizzes could not be read. The original file was kept; restore a backup before saving new quizzes.", ex);
         }
 
         quizzes = [];
@@ -130,3 +130,4 @@ public sealed class LocalQuizStore
         File.Move(tempPath, filePath, overwrite: true);
     }
 }
+

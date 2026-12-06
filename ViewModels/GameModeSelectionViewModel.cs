@@ -41,6 +41,14 @@ public partial class GameModeSelectionViewModel : ObservableObject
     [RelayCommand]
     private Task OpenMultipleChoice() => Shell.Current.GoToAsync("//multiplechoice");
 
+    [RelayCommand] private Task OpenLibrary() => Shell.Current.GoToAsync("quizlibrary?mode=General");
+    [RelayCommand] private Task OpenFlashcards() => Shell.Current.GoToAsync("studyplay?mode=Flashcards");
+    [RelayCommand] private Task OpenIdentification() => Shell.Current.GoToAsync("studyplay?mode=Identification");
+    [RelayCommand] private Task OpenProgress() => Shell.Current.GoToAsync("quizlibrary?screen=progress");
+    [RelayCommand] private Task OpenMistakes() => Shell.Current.GoToAsync("quizlibrary?screen=review");
+    public bool DarkMode { get => Preferences.Default.Get("study_dark",false); set { Preferences.Default.Set("study_dark",value); if(Application.Current is not null) Application.Current.UserAppTheme=value?AppTheme.Dark:AppTheme.Light; OnPropertyChanged(); } }
+    public bool SoundEnabled { get => StudyFeedback.Sound; set { StudyFeedback.Sound=value; OnPropertyChanged(); } }
+    public bool HapticsEnabled { get => StudyFeedback.Haptics; set { StudyFeedback.Haptics=value; OnPropertyChanged(); } }
     [RelayCommand]
     private async Task SignOut()
     {
@@ -48,3 +56,4 @@ public partial class GameModeSelectionViewModel : ObservableObject
         await Shell.Current.GoToAsync("//login");
     }
 }
+

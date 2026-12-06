@@ -3,16 +3,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="SnapBlast.Views.LoginPage"
              Title="SnapBlast Login"
-             BackgroundColor="{StaticResource MacaronBackground}">
+             BackgroundColor="{AppThemeBinding Light=#F7F3FB, Dark=#171421}">
     <ScrollView>
         <VerticalStackLayout Padding="20,40" Spacing="20" VerticalOptions="Center">
 
             <VerticalStackLayout HorizontalOptions="Center" Spacing="8">
                 <Label Text="SNAPBLAST" FontSize="28" CharacterSpacing="3" TextColor="{StaticResource Primary}" HorizontalOptions="Center" FontAttributes="Bold" />
-                <Label Text="Study smarter, remember better" FontSize="14" TextColor="#6B7280" HorizontalOptions="Center" />
+                <Label Text="Study smarter, remember better" FontSize="14" TextColor="{AppThemeBinding Light=#6B7280, Dark=#D4C9E4}" HorizontalOptions="Center" />
             </VerticalStackLayout>
 
-            <Border Padding="20" StrokeShape="RoundRectangle 16" BackgroundColor="{StaticResource MacaronMint}" Stroke="Transparent">
+            <Border Padding="20" StrokeShape="RoundRectangle 16" BackgroundColor="{AppThemeBinding Light=#D5EDE1, Dark=#284B40}" Stroke="Transparent">
                 <VerticalStackLayout Spacing="14">
 
                     <!-- Sign in / Register toggle. Colors flip with a DataTrigger on IsRegisterMode. -->
@@ -32,8 +32,8 @@
                         </Button>
                         <Button Text="Register"
                                 Command="{Binding SwitchToRegisterCommand}"
-                                BackgroundColor="{StaticResource MacaronButter}"
-                                TextColor="{StaticResource MacaronInk}"
+                                BackgroundColor="{AppThemeBinding Light=#F9E9C6, Dark=#554329}"
+                                TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}"
                                 FontAttributes="Bold"
                                 CornerRadius="20">
                             <Button.Triggers>
@@ -43,31 +43,29 @@
                                 </DataTrigger>
                             </Button.Triggers>
                         </Button>
+
+                        
                     </HorizontalStackLayout>
-
-                    <Button Text="Continue Offline"
+                    <Button Text="Continue offline"
                             Command="{Binding ContinueOfflineCommand}"
-                            BackgroundColor="{StaticResource Secondary}"
-                            TextColor="White"
-                            FontAttributes="Bold"
-                            CornerRadius="20" />
-
+                            IsEnabled="{Binding IsNotBusy}" />
+                    
                     <BoxView Color="#D0D0D0" HeightRequest="1" />
 
-                    <Label Text="Email" FontAttributes="Bold" TextColor="{StaticResource MacaronInk}" FontSize="12" />
+                    <Label Text="Email" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" FontSize="12" />
                     <Entry Text="{Binding Email}"
                            Placeholder="your.email@example.com"
                            Keyboard="Email"
                            PlaceholderColor="#B0B0B0" />
 
                     <VerticalStackLayout IsVisible="{Binding IsRegisterMode}" Spacing="8">
-                        <Label Text="Display name" FontAttributes="Bold" TextColor="{StaticResource MacaronInk}" FontSize="12" />
+                        <Label Text="Display name" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" FontSize="12" />
                         <Entry Text="{Binding DisplayName}"
                                Placeholder="Your name"
                                PlaceholderColor="#B0B0B0" />
                     </VerticalStackLayout>
 
-                    <Label Text="Password" FontAttributes="Bold" TextColor="{StaticResource MacaronInk}" FontSize="12" />
+                    <Label Text="Password" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" FontSize="12" />
                     <Entry Text="{Binding Password}"
                            Placeholder="At least 8 characters"
                            IsPassword="True"
@@ -96,7 +94,7 @@
 
             <Label Text="Create a free account or sign in to start creating and playing quizzes."
                    FontSize="12"
-                   TextColor="#6B7280"
+                   TextColor="{AppThemeBinding Light=#6B7280, Dark=#D4C9E4}"
                    LineBreakMode="WordWrap"
                    HorizontalTextAlignment="Center" />
         </VerticalStackLayout>

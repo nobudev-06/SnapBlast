@@ -16,6 +16,8 @@ public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
     private readonly LocalQuizStore store;
     private string? quizId;
     private string loadedKey = string.Empty;
+    private string target = "General";
+    [ObservableProperty] private string subject = "Unsorted";
 
     public QuizEditorViewModel(LocalQuizStore store)
     {
@@ -31,7 +33,7 @@ public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
 
     public QuizMode Mode { get; private set; } = QuizMode.BlockBlast;
     public bool IsMultipleChoice => Mode == QuizMode.MultipleChoice;
-    public string PageTitle => $"{(quizId is null ? "New" : "Edit")} {(IsMultipleChoice ? "multiple choice" : "Block Blast")} quiz";
+    public string PageTitle => $"{(quizId is null ? "New" : "Edit")} {(IsMultipleChoice ? "multiple choice" : "general")} quiz";
     public string AddItemText => IsMultipleChoice ? "+ Add question" : "+ Add pair";
 
     public string CountText => IsMultipleChoice
@@ -52,12 +54,13 @@ public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
     public bool IsNotBusy => !IsBusy;
 
-    private int MinItems => IsMultipleChoice ? QuizLimits.MinQuestions : QuizLimits.MinBlockBlastPairs;
+    private int MinItems => 1;
     private int MaxItems => IsMultipleChoice ? QuizLimits.MaxQuestions : QuizLimits.MaxBlockBlastPairs;
     private string ItemWord => IsMultipleChoice ? "question" : "pair";
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
+        target = query.TryGetValue("target", out var targetValue) ? targetValue?.ToString() ?? "General" : "General";
         var modeText = query.TryGetValue("mode", out var modeValue) ? modeValue?.ToString() : null;
         var id = query.TryGetValue("id", out var idValue) ? idValue?.ToString() : null;
 
@@ -85,6 +88,7 @@ public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
     {
         Mode = mode;
         quizId = null;
+        Subject = "Unsorted";
         QuizTitle = string.Empty;
         Items.Clear();
         for (var index = 0; index < 3; index++)
@@ -109,6 +113,7 @@ public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
 
             Mode = saved.Mode;
             quizId = saved.Id;
+            Subject = saved.Subject;
             QuizTitle = saved.Title;
             Items.Clear();
             foreach (var item in saved.Items)
@@ -215,7 +220,7 @@ public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
 
             if (IsMultipleChoice && wrong.Count < QuizLimits.MinWrongAnswers)
             {
-                StatusMessage = $"{label} {index + 1} needs at least one wrong answer.";
+                StatusMessage = $"{label} {index + 1} needs exactly three different wrong answers.";
                 return null;
             }
 
@@ -238,6 +243,7 @@ public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
             Id = quizId ?? Guid.NewGuid().ToString("N"),
             Title = title,
             Mode = Mode,
+            Subject = string.IsNullOrWhiteSpace(Subject) ? "Unsorted" : Subject.Trim(),
             Items = items
         };
     }
@@ -257,7 +263,7 @@ public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
         }
         catch (Exception exception)
         {
-            StatusMessage = $"Could not save the quiz: {exception.Message}";
+            StatusMessage = StudyErrors.Friendly(exception);
         }
         finally
         {
@@ -276,12 +282,24 @@ public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
         {
             IsBusy = true;
             await store.SaveAsync(quiz);
+            if(target is "Flashcards" or "Identification") { await Shell.Current.GoToAsync($"studyplay?mode={target}&id={quiz.Id}"); return; }
+            if(target=="General")
+            {
+                var choices = new List<string>{"Flashcards","Identification"};
+                if(quiz.Items.Count>=2)choices.Add("BlockBlast");
+                if(quiz.Mode==QuizMode.MultipleChoice)choices.Add("MultipleChoice");
+                var chosen=await Shell.Current.DisplayActionSheetAsync("Play with this quiz","Cancel",null,choices.ToArray());
+                if(chosen is null || chosen=="Cancel"){await Shell.Current.GoToAsync("..");return;}
+                target=chosen;
+                if(target is "Flashcards" or "Identification") { await Shell.Current.GoToAsync($"studyplay?mode={target}&id={quiz.Id}"); return; }
+            }
+            if(target=="BlockBlast" && quiz.Items.Count<2){StatusMessage="Saved. Block Blast requires at least two pairs.";return;}
             store.PendingPlayId = quiz.Id;
-            await Shell.Current.GoToAsync(Mode == QuizMode.BlockBlast ? "//blockblast" : "//multiplechoice");
+            await Shell.Current.GoToAsync(target=="BlockBlast"?"//blockblast":"//multiplechoice");
         }
         catch (Exception exception)
         {
-            StatusMessage = $"Could not save the quiz: {exception.Message}";
+            StatusMessage = StudyErrors.Friendly(exception);
         }
         finally
         {
@@ -292,3 +310,4 @@ public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
     [RelayCommand]
     private Task Cancel() => Shell.Current.GoToAsync("..");
 }
+

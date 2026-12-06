@@ -5,7 +5,7 @@
              x:Class="SnapBlast.Views.QuizLibraryPage"
              x:DataType="vm:QuizLibraryViewModel"
              Title="{Binding PageTitle}"
-             BackgroundColor="#F7F3FB">
+             BackgroundColor="{AppThemeBinding Light=#F7F3FB, Dark=#403353}">
     <Grid RowDefinitions="*,Auto,Auto" Padding="16" RowSpacing="10">
         <CollectionView Grid.Row="0" ItemsSource="{Binding Quizzes}" SelectionMode="None">
             <CollectionView.ItemsLayout>
@@ -13,23 +13,23 @@
             </CollectionView.ItemsLayout>
             <CollectionView.EmptyView>
                 <Label Text="No saved quizzes yet. Tap “Create quiz” to make your first one."
-                       TextColor="#554A5B" HorizontalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light=#554A5B, Dark=#D4C9E4}" HorizontalTextAlignment="Center"
                        VerticalOptions="Center" Margin="24" />
             </CollectionView.EmptyView>
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="vm:SavedQuizItemViewModel">
-                    <Border BackgroundColor="White" Stroke="#D8CDE8" StrokeThickness="1"
+                    <Border BackgroundColor="{AppThemeBinding Light=White, Dark=#282234}" Stroke="#D8CDE8" StrokeThickness="1"
                             StrokeShape="RoundRectangle 14" Padding="14">
                         <VerticalStackLayout Spacing="10">
                             <VerticalStackLayout Spacing="2">
-                                <Label Text="{Binding Title}" FontSize="18" FontAttributes="Bold" TextColor="#172033" />
-                                <Label Text="{Binding Subtitle}" FontSize="13" TextColor="#554A5B" />
+                                <Label Text="{Binding Title}" FontSize="18" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" />
+                                <Label Text="{Binding Subtitle}" FontSize="13" TextColor="{AppThemeBinding Light=#554A5B, Dark=#D4C9E4}" />
                             </VerticalStackLayout>
                             <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
                                 <Button Grid.Column="0" Text="Play" Command="{Binding PlayCommand}"
                                         BackgroundColor="#7654D6" TextColor="White" CornerRadius="12" />
                                 <Button Grid.Column="1" Text="Edit" Command="{Binding EditCommand}"
-                                        BackgroundColor="#E8DFF5" TextColor="#172033" CornerRadius="12" />
+                                        BackgroundColor="{AppThemeBinding Light=#E8DFF5, Dark=#403353}" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" CornerRadius="12" />
                                 <Button Grid.Column="2" Text="Delete" Command="{Binding DeleteCommand}"
                                         BackgroundColor="#F4B6B6" TextColor="#7A1F1F" CornerRadius="12" />
                             </Grid>
@@ -42,14 +42,14 @@
         <Border Grid.Row="0" IsVisible="{Binding IsBusy}" ZIndex="10" BackgroundColor="#EEF7F3FB" Stroke="Transparent">
             <VerticalStackLayout VerticalOptions="Center" HorizontalOptions="Center" Spacing="8">
                 <ActivityIndicator IsRunning="{Binding IsBusy}" Color="#7654D6" WidthRequest="36" HeightRequest="36" />
-                <Label Text="Loading saved quizzes…" TextColor="#172033" />
+                <Label Text="Loading saved quizzes…" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" />
             </VerticalStackLayout>
         </Border>
         <Label Grid.Row="1" Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}" TextColor="#B3261E" />
 
         <Grid Grid.Row="2" ColumnDefinitions="*,2*" ColumnSpacing="8">
             <Button Grid.Column="0" Text="Back" Command="{Binding BackCommand}"
-                    BackgroundColor="#E8DFF5" TextColor="#172033" CornerRadius="12" />
+                    BackgroundColor="{AppThemeBinding Light=#E8DFF5, Dark=#403353}" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" CornerRadius="12" />
             <Button Grid.Column="1" Text="+ Create quiz" Command="{Binding CreateQuizCommand}"
                     BackgroundColor="#7654D6" TextColor="White" CornerRadius="12" />
         </Grid>

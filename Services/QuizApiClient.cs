@@ -75,7 +75,8 @@ public sealed class QuizApiClient(HttpClient httpClient)
         await using var stream = await file.OpenReadAsync();
         using var content = new MultipartFormDataContent();
         using var fileContent = new StreamContent(stream);
-        fileContent.Headers.ContentType = new MediaTypeHeaderValue(file.ContentType ?? "application/octet-stream");
+        var mime = Path.GetExtension(file.FileName).ToLowerInvariant() switch { ".pdf" => "application/pdf", ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png", ".webp" => "image/webp", _ => file.ContentType ?? "application/octet-stream" };
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue(mime);
         content.Add(fileContent, "file", file.FileName);
         content.Add(new StringContent(title ?? string.Empty), "Title");
         content.Add(new StringContent("false"), "Save");
@@ -104,10 +105,14 @@ public sealed class QuizApiClient(HttpClient httpClient)
 
     private static string DescribeError(HttpStatusCode status, string body)
     {
+        if(status==(HttpStatusCode)429)return "AI usage limit reached. Try another provider or wait for its quota to reset.";
+        if(status==HttpStatusCode.RequestEntityTooLarge)return "The document is too large. Split it into smaller files.";
+        if(status==HttpStatusCode.ServiceUnavailable||status==HttpStatusCode.GatewayTimeout)return "The server is temporarily unavailable. Please retry.";
         var text = body.Trim();
-        if (text.Length > 250)
+        if(text.StartsWith("<"))return $"Server returned HTTP {(int)status}. Try again later.";
+        if (text.Length > 600)
         {
-            text = text[..250] + "...";
+            text = text[..600] + "...";
         }
 
         return string.IsNullOrWhiteSpace(text) ? $"Request failed ({(int)status} {status})." : text;

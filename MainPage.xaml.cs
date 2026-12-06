@@ -28,7 +28,8 @@ public partial class MainPage : ContentPage
     {
         base.OnAppearing();
         // Picks up a quiz chosen in "My quizzes" and refreshes the offline state.
-        await viewModel.OnAppearingAsync();
+        try { await viewModel.OnAppearingAsync(); }
+        catch(Exception ex) { await DisplayAlertAsync("Could not open quiz", SnapBlast.Services.StudyErrors.Friendly(ex), "OK"); }
     }
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -39,3 +40,4 @@ public partial class MainPage : ContentPage
         }
     }
 }
+

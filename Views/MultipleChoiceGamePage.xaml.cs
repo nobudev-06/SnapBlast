@@ -17,6 +17,8 @@ public partial class MultipleChoiceGamePage : ContentPage
     {
         base.OnAppearing();
         // Picks up a quiz chosen in "My quizzes" and refreshes the offline state.
-        await viewModel.OnAppearingAsync();
+        try { await viewModel.OnAppearingAsync(); }
+        catch(Exception ex) { await DisplayAlertAsync("Could not open quiz", SnapBlast.Services.StudyErrors.Friendly(ex), "OK"); }
     }
 }
+
