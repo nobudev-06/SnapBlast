@@ -1,10 +1,34 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="SnapBlast.Views.GameModeSelectionPage" Title="SnapBlast" BackgroundColor="{AppThemeBinding Light=#F7F3FB, Dark=#171421}">
     <ScrollView><VerticalStackLayout Padding="20,26" Spacing="14">
-        <HorizontalStackLayout Spacing="12"><Image Source="snapblast_brand.png" HeightRequest="58" WidthRequest="58" Aspect="AspectFit" /><Label VerticalOptions="Center" Text="SNAPBLAST" FontSize="30" FontAttributes="Bold" CharacterSpacing="2" TextColor="{AppThemeBinding Light=#7654B8, Dark=#BCA4F4}" /></HorizontalStackLayout>
-        <Label Text="{Binding Greeting}" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
-        <Label Text="{Binding WorkspaceText}" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#625772, Dark=#D4C9E4}" />
-        <Label Text="Import. Play. Review. Improve." TextColor="{AppThemeBinding Light=#625772, Dark=#D4C9E4}" />
+            <HorizontalStackLayout Spacing="12">
+                <Image Source="snapblast_brand.png" HeightRequest="58" WidthRequest="58" Aspect="AspectFit" />
+                <HorizontalStackLayout
+                HorizontalOptions="Center"
+                VerticalOptions="Center"
+                Spacing="0">
+
+                    <Label
+                    Text="Snap"
+                    TextColor="#8766BC"
+                    FontSize="40"
+                    FontAttributes="Bold"
+                    CharacterSpacing="-1.5"
+                    VerticalOptions="Center" />
+
+                    <Label
+                    Text="Blast"
+                    TextColor="#7552AE"
+                    FontSize="40"
+                    FontAttributes="Bold"
+                    CharacterSpacing="-1.5"
+                    VerticalOptions="Center">
+                    </Label>
+
+                </HorizontalStackLayout>
+            </HorizontalStackLayout>
+            <Label Text="{Binding Greeting}" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+            <Label Text="Snap. Blast. Review. Improve." TextColor="{AppThemeBinding Light=#625772, Dark=#D4C9E4}" />
         <Border Padding="16" StrokeShape="RoundRectangle 16" StrokeThickness="0" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}"><VerticalStackLayout Spacing="8">
             <Label Text="Your study library" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
             <Label Text="Create, generate, organize and share quizzes for any compatible game." TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />

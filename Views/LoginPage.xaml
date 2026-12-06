@@ -10,36 +10,29 @@
             <VerticalStackLayout HorizontalOptions="Center" Spacing="-10">
                 <Image Source="snapblast_brand.png" HeightRequest="100" WidthRequest="100" Aspect="AspectFit" HorizontalOptions="Center" />
                 <HorizontalStackLayout
-                    HorizontalOptions="Center"
-                    VerticalOptions="Center"
-                    Spacing="02">
+                HorizontalOptions="Center"
+                VerticalOptions="Center"
+                Spacing="0">
 
                     <Label
-                        Text="Snap"
-                        TextColor="#8766BC"
-                        FontSize="50"
-                        FontAttributes="Bold"
-                        CharacterSpacing="-1.5"
-                        VerticalOptions="Center" />
+                    Text="Snap"
+                    TextColor="#8766BC"
+                    FontSize="50"
+                    FontAttributes="Bold"
+                    CharacterSpacing="-1.5"
+                    VerticalOptions="Center" />
 
                     <Label
-                        Text="Blast"
-                        TextColor="#7552AE"
-                        FontSize="50"
-                        FontAttributes="Bold"
-                        CharacterSpacing="-1.5"
-                        VerticalOptions="Center">
-                            <Label.Shadow>
-                                <Shadow
-                                Brush="#6B4FA0"
-                                Offset="0,4"
-                                Radius="8"
-                                Opacity="0.20" />
-                            </Label.Shadow>
+                    Text="Blast"
+                    TextColor="#7552AE"
+                    FontSize="50"
+                    FontAttributes="Bold"
+                    CharacterSpacing="-1.5"
+                    VerticalOptions="Center">
                     </Label>
 
-                </HorizontalStackLayout>
-         </VerticalStackLayout>
+                 </HorizontalStackLayout>
+            </VerticalStackLayout>
 
             <Border Padding="20" StrokeShape="RoundRectangle 16" BackgroundColor="{AppThemeBinding Light=#D5EDE1, Dark=#284B40}" Stroke="Transparent">
                 <VerticalStackLayout Spacing="14">

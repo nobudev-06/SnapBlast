@@ -31,7 +31,7 @@ public partial class GameModeSelectionViewModel : ObservableObject
         SignOutText = IsOffline ? "Sign in" : "Sign out";
         OnPropertyChanged(nameof(WorkspaceText));
         Greeting = IsOffline
-            ? "Offline mode: AI features are unavailable"
+            ? "Offline mode"
             : string.IsNullOrWhiteSpace(apiClient.DisplayName)
                 ? "Choose a game mode"
                 : $"Welcome, {apiClient.DisplayName}";
