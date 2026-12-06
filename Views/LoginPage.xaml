@@ -45,6 +45,13 @@
                         </Button>
                     </HorizontalStackLayout>
 
+                    <Button Text="Continue Offline"
+                            Command="{Binding ContinueOfflineCommand}"
+                            BackgroundColor="{StaticResource Secondary}"
+                            TextColor="White"
+                            FontAttributes="Bold"
+                            CornerRadius="20" />
+
                     <BoxView Color="#D0D0D0" HeightRequest="1" />
 
                     <Label Text="Email" FontAttributes="Bold" TextColor="{StaticResource MacaronInk}" FontSize="12" />
