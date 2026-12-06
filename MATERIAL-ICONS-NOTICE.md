@@ -1,0 +1,2 @@
+# Material icons
+The bundled 24dp SVGs use Material Design icon geometry and Material-style variations, adapted and recolored for SnapBlast. Google Material Design Icons: https://github.com/google/material-design-icons (Apache License 2.0). The original upstream files could not be downloaded in this environment, so not every path is an exact upstream SVG. No icon font or external runtime dependency is included. The license is in MATERIAL-ICONS-LICENSE.txt.

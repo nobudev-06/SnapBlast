@@ -7,17 +7,46 @@
     <ScrollView>
         <VerticalStackLayout Padding="20,40" Spacing="20" VerticalOptions="Center">
 
-            <VerticalStackLayout HorizontalOptions="Center" Spacing="8">
-                <Label Text="SNAPBLAST" FontSize="28" CharacterSpacing="3" TextColor="{StaticResource Primary}" HorizontalOptions="Center" FontAttributes="Bold" />
-                <Label Text="Study smarter, remember better" FontSize="14" TextColor="{AppThemeBinding Light=#6B7280, Dark=#D4C9E4}" HorizontalOptions="Center" />
-            </VerticalStackLayout>
+            <VerticalStackLayout HorizontalOptions="Center" Spacing="-10">
+                <Image Source="snapblast_brand.png" HeightRequest="100" WidthRequest="100" Aspect="AspectFit" HorizontalOptions="Center" />
+                <HorizontalStackLayout
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    Spacing="02">
+
+                    <Label
+                        Text="Snap"
+                        TextColor="#8766BC"
+                        FontSize="50"
+                        FontAttributes="Bold"
+                        CharacterSpacing="-1.5"
+                        VerticalOptions="Center" />
+
+                    <Label
+                        Text="Blast"
+                        TextColor="#7552AE"
+                        FontSize="50"
+                        FontAttributes="Bold"
+                        CharacterSpacing="-1.5"
+                        VerticalOptions="Center">
+                            <Label.Shadow>
+                                <Shadow
+                                Brush="#6B4FA0"
+                                Offset="0,4"
+                                Radius="8"
+                                Opacity="0.20" />
+                            </Label.Shadow>
+                    </Label>
+
+                </HorizontalStackLayout>
+         </VerticalStackLayout>
 
             <Border Padding="20" StrokeShape="RoundRectangle 16" BackgroundColor="{AppThemeBinding Light=#D5EDE1, Dark=#284B40}" Stroke="Transparent">
                 <VerticalStackLayout Spacing="14">
 
                     <!-- Sign in / Register toggle. Colors flip with a DataTrigger on IsRegisterMode. -->
                     <HorizontalStackLayout HorizontalOptions="Center" Spacing="10">
-                        <Button Text="Sign in"
+                        <Button ImageSource="mi_login_white.png" Text="Sign in"
                                 Command="{Binding SwitchToLoginCommand}"
                                 BackgroundColor="{StaticResource Primary}"
                                 TextColor="White"
@@ -30,7 +59,7 @@
                                 </DataTrigger>
                             </Button.Triggers>
                         </Button>
-                        <Button Text="Register"
+                        <Button ImageSource="{AppThemeBinding Light=mi_person.png, Dark=mi_person_white.png}" Text="Register"
                                 Command="{Binding SwitchToRegisterCommand}"
                                 BackgroundColor="{AppThemeBinding Light=#F9E9C6, Dark=#554329}"
                                 TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}"
@@ -46,45 +75,45 @@
 
                         
                     </HorizontalStackLayout>
-                    <Button Text="Continue offline"
+                    <Button ImageSource="mi_offline_white.png" Text="Continue offline"
                             Command="{Binding ContinueOfflineCommand}"
                             IsEnabled="{Binding IsNotBusy}" />
                     
                     <BoxView Color="#D0D0D0" HeightRequest="1" />
 
                     <Label Text="Email" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" FontSize="12" />
-                    <Entry Text="{Binding Email}"
+                    <Border Padding="12,4" StrokeShape="RoundRectangle 14" StrokeThickness="1" Stroke="{AppThemeBinding Light=#D9CBEA, Dark=#70618A}" BackgroundColor="{AppThemeBinding Light=White, Dark=#282234}"><Grid ColumnDefinitions="24,*" ColumnSpacing="10"><Image Source="{AppThemeBinding Light=mi_mail.png, Dark=mi_mail_white.png}" WidthRequest="22" HeightRequest="22" VerticalOptions="Center" /><Entry Grid.Column="1" Text="{Binding Email}"
                            Placeholder="your.email@example.com"
                            Keyboard="Email"
-                           PlaceholderColor="#B0B0B0" />
+                           PlaceholderColor="{AppThemeBinding Light=#716781, Dark=#C5B8D6}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" BackgroundColor="Transparent" /></Grid></Border>
 
                     <VerticalStackLayout IsVisible="{Binding IsRegisterMode}" Spacing="8">
                         <Label Text="Display name" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" FontSize="12" />
-                        <Entry Text="{Binding DisplayName}"
+                        <Border Padding="12,4" StrokeShape="RoundRectangle 14" StrokeThickness="1" Stroke="{AppThemeBinding Light=#D9CBEA, Dark=#70618A}" BackgroundColor="{AppThemeBinding Light=White, Dark=#282234}"><Grid ColumnDefinitions="24,*" ColumnSpacing="10"><Image Source="{AppThemeBinding Light=mi_person.png, Dark=mi_person_white.png}" WidthRequest="22" HeightRequest="22" VerticalOptions="Center" /><Entry Grid.Column="1" Text="{Binding DisplayName}"
                                Placeholder="Your name"
-                               PlaceholderColor="#B0B0B0" />
+                               PlaceholderColor="{AppThemeBinding Light=#716781, Dark=#C5B8D6}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" BackgroundColor="Transparent" /></Grid></Border>
                     </VerticalStackLayout>
 
                     <Label Text="Password" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" FontSize="12" />
-                    <Entry Text="{Binding Password}"
+                    <Border Padding="12,4" StrokeShape="RoundRectangle 14" StrokeThickness="1" Stroke="{AppThemeBinding Light=#D9CBEA, Dark=#70618A}" BackgroundColor="{AppThemeBinding Light=White, Dark=#282234}"><Grid ColumnDefinitions="24,*" ColumnSpacing="10"><Image Source="{AppThemeBinding Light=mi_lock.png, Dark=mi_lock_white.png}" WidthRequest="22" HeightRequest="22" VerticalOptions="Center" /><Entry Grid.Column="1" Text="{Binding Password}"
                            Placeholder="At least 8 characters"
                            IsPassword="True"
-                           PlaceholderColor="#B0B0B0"
-                           ReturnCommand="{Binding AuthenticateCommand}" />
+                           PlaceholderColor="{AppThemeBinding Light=#716781, Dark=#C5B8D6}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" BackgroundColor="Transparent"
+                           ReturnCommand="{Binding AuthenticateCommand}" /></Grid></Border>
 
                     <Label Text="{Binding StatusMessage}"
-                           TextColor="#DC2626"
+                           TextColor="{AppThemeBinding Light=#B91C1C, Dark=#FFB4B4}"
                            FontSize="12"
                            LineBreakMode="WordWrap"
                            IsVisible="{Binding HasStatus}" />
 
-                    <Button Text="{Binding SubmitText}"
+                    <Button ImageSource="mi_login_white.png" Text="{Binding SubmitText}"
                             Command="{Binding AuthenticateCommand}"
                             IsEnabled="{Binding IsNotBusy}"
                             BackgroundColor="{StaticResource Primary}"
                             TextColor="White"
                             FontAttributes="Bold"
-                            CornerRadius="10" />
+                            CornerRadius="14" />
 
                     <ActivityIndicator IsRunning="{Binding IsBusy}"
                                        IsVisible="{Binding IsBusy}"

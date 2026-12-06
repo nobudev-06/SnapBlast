@@ -1,29 +1,30 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="SnapBlast.Views.GameModeSelectionPage" Title="SnapBlast" BackgroundColor="{AppThemeBinding Light=#F7F3FB, Dark=#171421}">
     <ScrollView><VerticalStackLayout Padding="20,26" Spacing="14">
-        <Label Text="SNAPBLAST" FontSize="30" FontAttributes="Bold" CharacterSpacing="2" TextColor="{AppThemeBinding Light=#7654B8, Dark=#BCA4F4}" />
+        <HorizontalStackLayout Spacing="12"><Image Source="snapblast_brand.png" HeightRequest="58" WidthRequest="58" Aspect="AspectFit" /><Label VerticalOptions="Center" Text="SNAPBLAST" FontSize="30" FontAttributes="Bold" CharacterSpacing="2" TextColor="{AppThemeBinding Light=#7654B8, Dark=#BCA4F4}" /></HorizontalStackLayout>
         <Label Text="{Binding Greeting}" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+        <Label Text="{Binding WorkspaceText}" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#625772, Dark=#D4C9E4}" />
         <Label Text="Import. Play. Review. Improve." TextColor="{AppThemeBinding Light=#625772, Dark=#D4C9E4}" />
         <Border Padding="16" StrokeShape="RoundRectangle 16" StrokeThickness="0" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}"><VerticalStackLayout Spacing="8">
             <Label Text="Your study library" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
             <Label Text="Create, generate, organize and share quizzes for any compatible game." TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
-            <Button Text="Open quiz library" Command="{Binding OpenLibraryCommand}" BackgroundColor="#7654B8" TextColor="White" CornerRadius="14" />
+            <Button ImageSource="mi_library_white.png" Text="Open quiz library" Command="{Binding OpenLibraryCommand}" BackgroundColor="#7654B8" TextColor="White" CornerRadius="14" />
         </VerticalStackLayout></Border>
         <Label Text="Game modes" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
         <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="10">
-            <Button Text="Block Blast" Command="{Binding OpenBlockBlastCommand}" HeightRequest="78" CornerRadius="14" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
-            <Button Grid.Column="1" Text="Multiple Choice" Command="{Binding OpenMultipleChoiceCommand}" HeightRequest="78" CornerRadius="14" BackgroundColor="{AppThemeBinding Light=#D5EDE1, Dark=#284B40}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
-            <Button Grid.Row="1" Text="Flashcards" Command="{Binding OpenFlashcardsCommand}" HeightRequest="78" CornerRadius="14" BackgroundColor="{AppThemeBinding Light=#F9E9C6, Dark=#554329}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
-            <Button Grid.Row="1" Grid.Column="1" Text="Identification" Command="{Binding OpenIdentificationCommand}" HeightRequest="78" CornerRadius="14" BackgroundColor="{AppThemeBinding Light=#DDE9FB, Dark=#30445D}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+            <Button ImageSource="{AppThemeBinding Light=mi_blocks.png, Dark=mi_blocks_white.png}" Text="Block Blast" Command="{Binding OpenBlockBlastCommand}" HeightRequest="84" FontAttributes="Bold" CornerRadius="14" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+            <Button ImageSource="{AppThemeBinding Light=mi_choices.png, Dark=mi_choices_white.png}" Grid.Column="1" Text="Multiple Choice" Command="{Binding OpenMultipleChoiceCommand}" HeightRequest="84" FontAttributes="Bold" CornerRadius="14" BackgroundColor="{AppThemeBinding Light=#D5EDE1, Dark=#284B40}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+            <Button ImageSource="{AppThemeBinding Light=mi_cards.png, Dark=mi_cards_white.png}" Grid.Row="1" Text="Flashcards" Command="{Binding OpenFlashcardsCommand}" HeightRequest="84" FontAttributes="Bold" CornerRadius="14" BackgroundColor="{AppThemeBinding Light=#F9E9C6, Dark=#554329}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+            <Button ImageSource="{AppThemeBinding Light=mi_keyboard.png, Dark=mi_keyboard_white.png}" Grid.Row="1" Grid.Column="1" Text="Identification" Command="{Binding OpenIdentificationCommand}" HeightRequest="84" FontAttributes="Bold" CornerRadius="14" BackgroundColor="{AppThemeBinding Light=#DDE9FB, Dark=#30445D}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
         </Grid>
-        <Button Text="Study analytics" Command="{Binding OpenProgressCommand}" BackgroundColor="#7654B8" TextColor="White" CornerRadius="14" />
-        <Button Text="Review and practice mistakes" Command="{Binding OpenMistakesCommand}" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" CornerRadius="14" />
+        <Button ImageSource="mi_analytics_white.png" Text="Study analytics" Command="{Binding OpenProgressCommand}" BackgroundColor="#7654B8" TextColor="White" CornerRadius="14" />
+        <Button ImageSource="{AppThemeBinding Light=mi_review.png, Dark=mi_review_white.png}" Text="Review and practice mistakes" Command="{Binding OpenMistakesCommand}" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" CornerRadius="14" />
         <Border Padding="14" StrokeThickness="0" StrokeShape="RoundRectangle 16" BackgroundColor="{AppThemeBinding Light=White, Dark=#282234}"><VerticalStackLayout Spacing="8">
             <Label Text="Preferences" FontSize="18" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
             <Grid ColumnDefinitions="*,Auto"><Label Text="Dark mode" VerticalOptions="Center" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" /><Switch Grid.Column="1" IsToggled="{Binding DarkMode, Mode=TwoWay}" /></Grid>
             <Grid ColumnDefinitions="*,Auto"><Label Text="Sound effects (Android)" VerticalOptions="Center" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" /><Switch Grid.Column="1" IsToggled="{Binding SoundEnabled, Mode=TwoWay}" /></Grid>
             <Grid ColumnDefinitions="*,Auto"><Label Text="Haptic feedback" VerticalOptions="Center" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" /><Switch Grid.Column="1" IsToggled="{Binding HapticsEnabled, Mode=TwoWay}" /></Grid>
         </VerticalStackLayout></Border>
-        <Button Text="{Binding SignOutText}" Command="{Binding SignOutCommand}" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
+        <Button ImageSource="{AppThemeBinding Light=mi_logout.png, Dark=mi_logout_white.png}" Text="{Binding SignOutText}" Command="{Binding SignOutCommand}" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
     </VerticalStackLayout></ScrollView>
 </ContentPage>

@@ -1,133 +1,43 @@
 using System.Text.Json;
 using SnapBlast.Models;
-
 namespace SnapBlast.Services;
-
-/// <summary>
-/// Saves custom quizzes to a JSON file in the app's private data folder, so they work
-/// with no internet connection and survive app restarts.
-/// </summary>
 public sealed class LocalQuizStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
-
     private readonly SemaphoreSlim gate = new(1, 1);
-    private readonly string filePath = Path.Combine(FileSystem.AppDataDirectory, "saved_quizzes.json");
-    private List<SavedQuiz>? quizzes;
-
-    /// <summary>
-    /// Set by the quiz library / editor right before navigating to a game page.
-    /// The game page reads and clears it in OnAppearing.
-    /// </summary>
-    public string? PendingPlayId { get; set; }
-
+    private string? pendingId, pendingOwner;
+    public string? PendingPlayId
+    {
+        get => pendingOwner == StudyProfile.Key ? pendingId : null;
+        set { pendingOwner = StudyProfile.Key; pendingId = value; }
+    }
     public async Task<IReadOnlyList<SavedQuiz>> GetAllAsync(QuizMode? mode = null)
     {
-        await gate.WaitAsync();
-        try
-        {
-            var all = await LoadAsync();
-            return all.Where(quiz => mode is null || quiz.Mode == mode).OrderByDescending(quiz => quiz.UpdatedUtc).ToList();
-        }
-        finally
-        {
-            gate.Release();
-        }
+        var owner=StudyProfile.Key; await gate.WaitAsync();
+        try { StudyProfile.Require(owner); var all=await LoadAsync(owner); StudyProfile.Require(owner); return all.Where(q=>mode is null || q.Mode==mode).OrderByDescending(q=>q.UpdatedUtc).ToList(); }
+        finally { gate.Release(); }
     }
-
-    public async Task<SavedQuiz?> GetAsync(string id)
-    {   
-        await gate.WaitAsync();
-        try
-        {
-            var all = await LoadAsync();
-            return all.FirstOrDefault(quiz => quiz.Id == id);
-        }
-        finally
-        {
-            gate.Release();
-        }
-    }
-
-    /// <summary>Inserts a new quiz or replaces the one with the same Id.</summary>
+    public async Task<SavedQuiz?> GetAsync(string id) => (await GetAllAsync()).FirstOrDefault(q=>q.Id==id);
     public async Task SaveAsync(SavedQuiz quiz)
     {
-        await gate.WaitAsync();
-        try
-        {
-            var all = (await LoadAsync()).ToList();
-            quiz.UpdatedUtc = DateTime.UtcNow;
-
-            var index = all.FindIndex(existing => existing.Id == quiz.Id);
-            if (index >= 0)
-            {
-                all[index] = quiz;
-            }
-            else
-            {
-                all.Add(quiz);
-            }
-
-            await PersistAsync(all);
-            quizzes = all;
-        }
-        finally
-        {
-            gate.Release();
-        }
+        var owner=StudyProfile.Key; await gate.WaitAsync();
+        try { StudyProfile.Require(owner); var all=await LoadAsync(owner); StudyProfile.Require(owner); quiz.UpdatedUtc=DateTime.UtcNow; var index=all.FindIndex(q=>q.Id==quiz.Id); if(index<0)all.Add(quiz);else all[index]=quiz; await PersistAsync(owner,all); }
+        finally { gate.Release(); }
     }
-
     public async Task DeleteAsync(string id)
     {
-        await gate.WaitAsync();
-        try
-        {
-            var all = (await LoadAsync()).ToList();
-            if (all.RemoveAll(quiz => quiz.Id == id) > 0)
-            {
-                await PersistAsync(all);
-                quizzes = all;
-            }
-        }
-        finally
-        {
-            gate.Release();
-        }
+        var owner=StudyProfile.Key; await gate.WaitAsync();
+        try { StudyProfile.Require(owner); var all=await LoadAsync(owner); StudyProfile.Require(owner); if(all.RemoveAll(q=>q.Id==id)>0)await PersistAsync(owner,all); StudyProgress.DeleteQuiz(owner,id); Preferences.Default.Remove($"snapblast_best_{owner}_{id}"); }
+        finally { gate.Release(); }
     }
-
-    private async Task<List<SavedQuiz>> LoadAsync()
+    private static async Task<List<SavedQuiz>> LoadAsync(string owner)
     {
-        if (quizzes is not null)
-        {
-            return quizzes;
-        }
-
-        try
-        {
-            if (File.Exists(filePath))
-            {
-                await using var stream = File.OpenRead(filePath);
-                quizzes = await JsonSerializer.DeserializeAsync<List<SavedQuiz>>(stream, JsonOptions) ?? [];
-                return quizzes;
-            }
-        }
-        catch (JsonException ex)
-        {
-            // Do not overwrite an unreadable library with an empty one.
-            try { File.Copy(filePath, filePath + ".corrupt", overwrite: true); } catch (IOException) { }
-            throw new InvalidOperationException("Saved quizzes could not be read. The original file was kept; restore a backup before saving new quizzes.", ex);
-        }
-
-        quizzes = [];
-        return quizzes;
+        var path=StudyProfile.FileFor(owner,"saved_quizzes.json"); if(!File.Exists(path))return [];
+        try { await using var stream=File.OpenRead(path); return await JsonSerializer.DeserializeAsync<List<SavedQuiz>>(stream,JsonOptions)??[]; }
+        catch(JsonException ex){throw new InvalidOperationException("Saved quizzes could not be read. The original file was kept.",ex);}
     }
-
-    private async Task PersistAsync(List<SavedQuiz> all)
+    private static async Task PersistAsync(string owner,List<SavedQuiz> all)
     {
-        // Write to a temp file first so a crash mid-write cannot destroy the existing data.
-        var tempPath = filePath + ".tmp";
-        await File.WriteAllTextAsync(tempPath, JsonSerializer.Serialize(all, JsonOptions));
-        File.Move(tempPath, filePath, overwrite: true);
+        var path=StudyProfile.FileFor(owner,"saved_quizzes.json"); var temp=path+".tmp"; await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(all,JsonOptions)); File.Move(temp,path,true);
     }
 }
-

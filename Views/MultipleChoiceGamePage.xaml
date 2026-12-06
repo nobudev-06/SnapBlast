@@ -9,7 +9,7 @@
 
             <Grid ColumnDefinitions="*,Auto">
                 <Label Text="MULTIPLE CHOICE" FontSize="14" CharacterSpacing="3" TextColor="{StaticResource Primary}" VerticalOptions="Center" />
-                <Button Grid.Column="1" Text="Menu" IsEnabled="{Binding IsNotBusy}"
+                <Button ImageSource="{AppThemeBinding Light=mi_home.png, Dark=mi_home_white.png}" Grid.Column="1" Text="Menu" IsEnabled="{Binding IsNotBusy}"
                         Command="{Binding BackToMenuCommand}"
                         BackgroundColor="{AppThemeBinding Light=#F9E0D5, Dark=#533B33}"
                         TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
@@ -28,31 +28,31 @@
                             <Label Text="Gemini: full PDFs and photos. Groq: photos and short text PDFs." FontSize="11" TextColor="{AppThemeBinding Light=#4B5563, Dark=#D4C9E4}" LineBreakMode="WordWrap" />
                         </VerticalStackLayout>
                 <FlexLayout Wrap="Wrap">
-                    <Button Text="Create quiz"
+                    <Button ImageSource="mi_add_white.png" Text="Create quiz"
                             Command="{Binding CreateQuizCommand}"
                             IsEnabled="{Binding IsNotBusy}"
                             Margin="0,0,8,8" />
-                    <Button Text="My quizzes"
+                    <Button ImageSource="{AppThemeBinding Light=mi_library.png, Dark=mi_library_white.png}" Text="My quizzes"
                             Command="{Binding OpenMyQuizzesCommand}"
                             IsEnabled="{Binding IsNotBusy}"
                             BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}"
                             TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}"
                             Margin="0,0,8,8" />
-                    <Button Text="Open camera"
+                    <Button ImageSource="{AppThemeBinding Light=mi_camera.png, Dark=mi_camera_white.png}" Text="Open camera"
                             Command="{Binding CaptureDocumentCommand}"
                             IsVisible="{Binding IsOnline}"
                             IsEnabled="{Binding IsNotBusy}"
                             BackgroundColor="{AppThemeBinding Light=#F6DCE9, Dark=#553343}"
                             TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}"
                             Margin="0,0,8,8" />
-                    <Button Text="Import image or PDF"
+                    <Button ImageSource="{AppThemeBinding Light=mi_upload.png, Dark=mi_upload_white.png}" Text="Import image or PDF"
                             Command="{Binding ImportDocumentCommand}"
                             IsVisible="{Binding IsOnline}"
                             IsEnabled="{Binding IsNotBusy}"
                             BackgroundColor="{AppThemeBinding Light=#DDE9FB, Dark=#30445D}"
                             TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}"
                             Margin="0,0,8,8" />
-                    <Button Text="Try a sample quiz"
+                    <Button ImageSource="{AppThemeBinding Light=mi_play.png, Dark=mi_play_white.png}" Text="Try a sample quiz"
                             Command="{Binding UseSampleQuizCommand}"
                             IsEnabled="{Binding IsNotBusy}"
                             BackgroundColor="{AppThemeBinding Light=#F9E9C6, Dark=#554329}"
@@ -107,7 +107,7 @@
                 </VerticalStackLayout>
 
                 <Label Text="{Binding FeedbackText}" FontAttributes="Bold" FontSize="15" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" LineBreakMode="WordWrap" IsVisible="{Binding IsAnswered}" />
-                <Button Text="{Binding NextButtonText}"
+                <Button ImageSource="mi_next_white.png" Text="{Binding NextButtonText}"
                         Command="{Binding NextQuestionCommand}"
                         IsVisible="{Binding IsAnswered}"
                         BackgroundColor="{StaticResource Primary}"
@@ -122,15 +122,15 @@
                 <Border Padding="18" StrokeShape="RoundRectangle 16" BackgroundColor="{AppThemeBinding Light=#D5EDE1, Dark=#284B40}" Stroke="Transparent">
                     <Label Text="{Binding ResultText}" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#245B42, Dark=#C6F1D8}" LineBreakMode="WordWrap" />
                 </Border>
-                <Button Text="Review mistakes" Command="{Binding ReviewMistakesCommand}" />
-                <Button Text="Practice mistakes" Command="{Binding PracticeMistakesCommand}" />
+                <Button ImageSource="mi_review_white.png" Text="Review mistakes" Command="{Binding ReviewMistakesCommand}" />
+                <Button ImageSource="mi_keyboard_white.png" Text="Practice mistakes" Command="{Binding PracticeMistakesCommand}" />
                 <FlexLayout Wrap="Wrap">
-                    <Button Text="Play again"
+                    <Button ImageSource="mi_replay_white.png" Text="Play again"
                             Command="{Binding RestartCommand}"
                             BackgroundColor="{StaticResource Primary}"
                             TextColor="White"
                             Margin="0,0,8,8" />
-                    <Button Text="New quiz"
+                    <Button ImageSource="{AppThemeBinding Light=mi_library.png, Dark=mi_library_white.png}" Text="New quiz"
                             Command="{Binding NewQuizCommand}"
                             BackgroundColor="{AppThemeBinding Light=#DDE9FB, Dark=#30445D}"
                             TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}"

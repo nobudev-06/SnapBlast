@@ -10,21 +10,21 @@
     <ScrollView IsVisible="True" x:Name="SetupPanel">
         <ScrollView.Triggers><DataTrigger TargetType="ScrollView" Binding="{Binding IsPlaying}" Value="True"><Setter Property="IsVisible" Value="False" /></DataTrigger></ScrollView.Triggers>
         <VerticalStackLayout Padding="20,26" Spacing="14">
-            <Label Text="BLOCK BLAST" FontSize="28" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#7654B8, Dark=#BCA4F4}" />
+            <Label Text="SNAP BLAST" FontSize="28" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#7654B8, Dark=#BCA4F4}" />
             <Label Text="Choose how to start" FontSize="21" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
             <Label Text="Match question and answer blocks. Wrong matches cost a heart. Three hearts or no room ends the game." TextColor="{AppThemeBinding Light=#625772, Dark=#D4C9E4}" />
-            <Button Text="My saved quizzes" Command="{Binding OpenMyQuizzesCommand}" IsEnabled="{Binding IsNotBusy}" BackgroundColor="#7654B8" TextColor="White" CornerRadius="14" />
-            <Button Text="Create a new quiz" Command="{Binding CreateQuizCommand}" IsEnabled="{Binding IsNotBusy}" />
+            <Button ImageSource="mi_library_white.png" Text="My saved quizzes" Command="{Binding OpenMyQuizzesCommand}" IsEnabled="{Binding IsNotBusy}" BackgroundColor="#7654B8" TextColor="White" CornerRadius="14" />
+            <Button ImageSource="mi_add_white.png" Text="Create a new quiz" Command="{Binding CreateQuizCommand}" IsEnabled="{Binding IsNotBusy}" />
             <VerticalStackLayout IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}" Spacing="8">
                 <Label Text="AI provider" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
                 <Picker ItemsSource="{Binding AiProviders}" SelectedItem="{Binding SelectedAiProvider, Mode=TwoWay}" />
-                <Button Text="Import an image or PDF" Command="{Binding ImportQuizFromImageCommand}" />
-                <Button Text="Capture a photo" Command="{Binding CaptureQuizImageCommand}" />
+                <Button ImageSource="mi_upload_white.png" Text="Import an image or PDF" Command="{Binding ImportQuizFromImageCommand}" />
+                <Button ImageSource="mi_camera_white.png" Text="Capture a photo" Command="{Binding CaptureQuizImageCommand}" />
             </VerticalStackLayout>
-            <Button Text="Try sample quiz" Command="{Binding UseSampleQuizCommand}" IsEnabled="{Binding IsNotBusy}" />
+            <Button ImageSource="mi_play_white.png" Text="Try sample quiz" Command="{Binding UseSampleQuizCommand}" IsEnabled="{Binding IsNotBusy}" />
             <ActivityIndicator IsVisible="{Binding IsBusy}" IsRunning="{Binding IsBusy}" Color="#9576D0" HeightRequest="40" />
             <Label Text="{Binding StatusMessage}" TextColor="{AppThemeBinding Light=#625772, Dark=#D4C9E4}" />
-            <Button Text="Back to home" Command="{Binding BackToMenuCommand}" IsEnabled="{Binding IsNotBusy}" />
+            <Button ImageSource="mi_home_white.png" Text="Back to home" Command="{Binding BackToMenuCommand}" IsEnabled="{Binding IsNotBusy}" />
         </VerticalStackLayout>
     </ScrollView>
     <Grid IsVisible="{Binding IsPlaying}" RowDefinitions="Auto,Auto,*" Padding="12,8" RowSpacing="8">
@@ -49,10 +49,10 @@
                     <Label Text="{Binding Combo}" FontSize="18" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#815B00, Dark=#FFE7A8}" />
                 </VerticalStackLayout>
             </Border>
-            <Button Grid.Column="3" Text="Tools" Command="{Binding ToggleToolsCommand}"
+            <Button ImageSource="{AppThemeBinding Light=mi_settings.png, Dark=mi_settings_white.png}" Grid.Column="3" Text="" SemanticProperties.Description="Tools" Command="{Binding ToggleToolsCommand}"
                     FontSize="12" Padding="10,0" HeightRequest="40"
                     BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
-            <Button Grid.Column="4" Text="Menu" Command="{Binding BackToMenuCommand}"
+            <Button ImageSource="{AppThemeBinding Light=mi_home.png, Dark=mi_home_white.png}" Grid.Column="4" Text="" SemanticProperties.Description="Menu" Command="{Binding BackToMenuCommand}"
                     FontSize="12" Padding="10,0" HeightRequest="40"
                     BackgroundColor="{AppThemeBinding Light=#F9E0D5, Dark=#533B33}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
         </Grid>
@@ -62,7 +62,7 @@
             <VerticalStackLayout Spacing="2">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <Label Text="{Binding FocusTitle}" FontSize="10" CharacterSpacing="2" TextColor="{StaticResource Primary}" VerticalOptions="Center" />
-                    <Label Grid.Column="1" Text="{Binding HeartsText}" FontSize="23" TextColor="#DC3545" FontAttributes="Bold" SemanticProperties.Description="Remaining hearts" />
+                    <HorizontalStackLayout Grid.Column="1" Spacing="4" SemanticProperties.Description="{Binding HeartsText}"><Image Source="{Binding HeartOne}" WidthRequest="22" HeightRequest="22" /><Image Source="{Binding HeartTwo}" WidthRequest="22" HeightRequest="22" /><Image Source="{Binding HeartThree}" WidthRequest="22" HeightRequest="22" /></HorizontalStackLayout>
                 </Grid>
                 <Label Text="{Binding FocusText}" FontSize="16" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}"
                        LineBreakMode="WordWrap" MaxLines="3" />
@@ -82,13 +82,14 @@
                     BackgroundColor="{AppThemeBinding Light=#F2FFFFFF, Dark=#282234}" Stroke="{StaticResource Primary}" StrokeThickness="2"
                     VerticalOptions="Fill">
                 <ScrollView><VerticalStackLayout Spacing="12">
+                    <Image Source="{AppThemeBinding Light=mi_flag.png, Dark=mi_flag_white.png}" WidthRequest="32" HeightRequest="32" HorizontalOptions="Center" />
                     <Label Text="GAME OVER" FontSize="26" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" HorizontalTextAlignment="Center" />
-                    <Label Text="{Binding GameOverText}" FontSize="14" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" LineBreakMode="WordWrap" />
-                    <Button Text="Play again" Command="{Binding PlayAgainCommand}"
+                    <Label Text="{Binding GameOverText}" FontSize="15" LineHeight="1.35" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" LineBreakMode="WordWrap" />
+                    <Button ImageSource="mi_replay_white.png" Text="Play again" Command="{Binding PlayAgainCommand}"
                             BackgroundColor="{StaticResource Primary}" TextColor="White" FontAttributes="Bold" />
-                    <Button Text="Review mistakes" Command="{Binding ReviewMistakesCommand}" />
-                    <Button Text="Practice mistakes" Command="{Binding PracticeMistakesCommand}" />
-                    <Button Text="Choose another quiz" Command="{Binding ShowSetupCommand}" />
+                    <Button ImageSource="mi_review_white.png" Text="Review mistakes" Command="{Binding ReviewMistakesCommand}" />
+                    <Button ImageSource="mi_keyboard_white.png" Text="Practice mistakes" Command="{Binding PracticeMistakesCommand}" />
+                    <Button ImageSource="mi_library_white.png" Text="Choose another quiz" Command="{Binding ShowSetupCommand}" />
                 </VerticalStackLayout></ScrollView>
             </Border>
 
@@ -98,21 +99,21 @@
                 <ScrollView>
                     <VerticalStackLayout Spacing="10">
                         <Label Text="QUIZ TOOLS" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" />
-                        <Button Text="Choose another quiz" Command="{Binding ShowSetupCommand}"
+                        <Button ImageSource="mi_library_white.png" Text="Choose another quiz" Command="{Binding ShowSetupCommand}"
                                 BackgroundColor="{StaticResource Primary}" TextColor="White" FontAttributes="Bold" />
-                        <Button Text="Create quiz" Command="{Binding CreateQuizCommand}"
+                        <Button ImageSource="{AppThemeBinding Light=mi_add.png, Dark=mi_add_white.png}" Text="Create quiz" Command="{Binding CreateQuizCommand}"
                                 BackgroundColor="{AppThemeBinding Light=#D5EDE1, Dark=#284B40}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
-                        <Button Text="My quizzes" Command="{Binding OpenMyQuizzesCommand}"
+                        <Button ImageSource="{AppThemeBinding Light=mi_library.png, Dark=mi_library_white.png}" Text="My quizzes" Command="{Binding OpenMyQuizzesCommand}"
                                 BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
                         <VerticalStackLayout IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}" Spacing="4">
                             <Label Text="AI provider" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" />
                             <Picker ItemsSource="{Binding AiProviders}" SelectedItem="{Binding SelectedAiProvider, Mode=TwoWay}" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" />
                             <Label Text="Gemini: full PDFs and photos. Groq: photos and short text PDFs." FontSize="11" TextColor="{AppThemeBinding Light=#4B5563, Dark=#D4C9E4}" LineBreakMode="WordWrap" />
                         </VerticalStackLayout>
-                        <Button Text="Open camera" Command="{Binding CaptureQuizImageCommand}"
+                        <Button ImageSource="{AppThemeBinding Light=mi_camera.png, Dark=mi_camera_white.png}" Text="Open camera" Command="{Binding CaptureQuizImageCommand}"
                                 IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}"
                                 BackgroundColor="{AppThemeBinding Light=#F6DCE9, Dark=#553343}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
-                        <Button Text="Import image or PDF" Command="{Binding ImportQuizFromImageCommand}"
+                        <Button ImageSource="{AppThemeBinding Light=mi_upload.png, Dark=mi_upload_white.png}" Text="Import image or PDF" Command="{Binding ImportQuizFromImageCommand}"
                                 IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}"
                                 BackgroundColor="{AppThemeBinding Light=#DDE9FB, Dark=#30445D}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
 
@@ -136,12 +137,12 @@
                                         </DataTemplate>
                                     </BindableLayout.ItemTemplate>
                                 </VerticalStackLayout>
-                                <Button Text="Start this quiz" Command="{Binding StartCustomQuizCommand}"
+                                <Button ImageSource="mi_play_white.png" Text="Start this quiz" Command="{Binding StartCustomQuizCommand}"
                                         BackgroundColor="{StaticResource Primary}" TextColor="White" />
                             </VerticalStackLayout>
                         </Border>
 
-                        <Button Text="Close" Command="{Binding ToggleToolsCommand}"
+                        <Button ImageSource="{AppThemeBinding Light=mi_settings.png, Dark=mi_settings_white.png}" Text="Close" Command="{Binding ToggleToolsCommand}"
                                 BackgroundColor="{AppThemeBinding Light=#F9E0D5, Dark=#533B33}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
                     </VerticalStackLayout>
                 </ScrollView>

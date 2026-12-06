@@ -14,6 +14,7 @@ namespace SnapBlast.ViewModels;
 public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
 {
     private readonly LocalQuizStore store;
+    private readonly string profile=StudyProfile.Key;
     private string? quizId;
     private string loadedKey = string.Empty;
     private string target = "General";
@@ -258,6 +259,7 @@ public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
         try
         {
             IsBusy = true;
+            StudyProfile.Require(profile);
             await store.SaveAsync(quiz);
             await Shell.Current.GoToAsync("..");
         }
@@ -281,6 +283,7 @@ public partial class QuizEditorViewModel : ObservableObject, IQueryAttributable
         try
         {
             IsBusy = true;
+            StudyProfile.Require(profile);
             await store.SaveAsync(quiz);
             if(target is "Flashcards" or "Identification") { await Shell.Current.GoToAsync($"studyplay?mode={target}&id={quiz.Id}"); return; }
             if(target=="General")

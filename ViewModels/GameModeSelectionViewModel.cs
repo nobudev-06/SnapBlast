@@ -23,10 +23,13 @@ public partial class GameModeSelectionViewModel : ObservableObject
         Refresh();
     }
 
+    public string WorkspaceText => IsOffline ? "Offline workspace · device only" : "Private account workspace · device only";
+
     public void Refresh()
     {
         IsOffline = apiClient.IsOffline;
         SignOutText = IsOffline ? "Sign in" : "Sign out";
+        OnPropertyChanged(nameof(WorkspaceText));
         Greeting = IsOffline
             ? "Offline mode: AI features are unavailable"
             : string.IsNullOrWhiteSpace(apiClient.DisplayName)

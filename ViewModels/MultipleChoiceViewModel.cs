@@ -19,6 +19,7 @@ public partial class MultipleChoiceViewModel : ObservableObject
     private readonly LocalQuizStore store;
     private List<MultipleChoiceQuestion> questions = [];
     private int currentIndex;
+    private string profile=StudyProfile.Key;
     private string activeQuizId="sample-multiplechoice";
     private readonly System.Diagnostics.Stopwatch sessionTimer=new(), responseTimer=new();
     [RelayCommand] private Task ReviewMistakes() => Shell.Current.GoToAsync($"quizlibrary?screen=review&id={Uri.EscapeDataString(activeQuizId)}");
@@ -93,6 +94,8 @@ public partial class MultipleChoiceViewModel : ObservableObject
     /// <summary>Called by the page every time it appears.</summary>
     public async Task OnAppearingAsync()
     {
+        if(profile!=StudyProfile.Key){profile=StudyProfile.Key;NewQuiz();questions=[];Options.Clear();QuizTitle="";QuestionText="";ResultText="";FeedbackText="";Score=0;activeQuizId="sample-multiplechoice";}
+        else if(Stage!=GameStage.Setup && !StudyProgress.IsSample(activeQuizId) && await store.GetAsync(activeQuizId) is null)NewQuiz();
         SelectedAiProvider = AiProviderPreference.Current;
         IsOnline = !apiClient.IsOffline;
 
@@ -230,6 +233,7 @@ public partial class MultipleChoiceViewModel : ObservableObject
 
     private void BeginQuiz(string title, IEnumerable<MultipleChoiceQuestion> source)
     {
+        StudyProfile.Require(profile);
         sessionTimer.Restart();
         questions = source.OrderBy(_ => Random.Shared.Next()).ToList();
         QuizTitle = title;

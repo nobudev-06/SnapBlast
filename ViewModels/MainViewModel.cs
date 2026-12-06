@@ -23,6 +23,7 @@ public partial class MainViewModel : ObservableObject
     };
 
     private Quiz quiz = SampleQuiz();
+    private string profile = StudyProfile.Key;
     private readonly BlastEngine engine = new();
     private string activeQuizId = "sample-blockblast";
     private readonly System.Diagnostics.Stopwatch sessionTimer = new();
@@ -56,7 +57,11 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HeartsText))]
     private int hearts = BlastEngine.MaxHearts;
-    public string HeartsText => new string('♥', Hearts) + new string('♡', BlastEngine.MaxHearts - Hearts);
+    public string HeartsText => $"{Hearts} of {BlastEngine.MaxHearts} hearts";
+    public string HeartOne => Hearts>=1?"mi_heart_full.png":"mi_heart_empty.png";
+    public string HeartTwo => Hearts>=2?"mi_heart_full.png":"mi_heart_empty.png";
+    public string HeartThree => Hearts>=3?"mi_heart_full.png":"mi_heart_empty.png";
+    partial void OnHeartsChanged(int value){OnPropertyChanged(nameof(HeartOne));OnPropertyChanged(nameof(HeartTwo));OnPropertyChanged(nameof(HeartThree));}
 
     [ObservableProperty]
     private int matchedPairs;
@@ -154,6 +159,8 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Called by the page every time it appears.</summary>
     public async Task OnAppearingAsync()
     {
+        if(profile!=StudyProfile.Key) { profile=StudyProfile.Key; ShowSetup(); quiz=SampleQuiz(); activeQuizId="sample-blockblast"; Title=quiz.Title; CustomQuizTitle=quiz.Title; QuizEntries.Clear(); foreach(var b in quiz.Blocks)QuizEntries.Add(new QuizEntryViewModel{Term=b.Term,Definition=b.Definition}); FocusText="Choose a quiz to start."; FocusTitle="READING PANEL"; GameOverText=""; BestScore=0; }
+        else if(IsPlaying && !StudyProgress.IsSample(activeQuizId) && await store.GetAsync(activeQuizId) is null)ShowSetup();
         SelectedAiProvider = AiProviderPreference.Current;
         IsOnline = !apiClient.IsOffline;
 
@@ -284,7 +291,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void StartCustomQuiz()
+    private async Task StartCustomQuiz()
     {
         var blocks = QuizEntries
             .Select(entry => new GameBlock { Term = entry.Term.Trim(), Definition = entry.Definition.Trim() })
@@ -305,6 +312,8 @@ public partial class MainViewModel : ObservableObject
             Blocks = blocks
         };
         Title = quiz.Title;
+        var saved = new SavedQuiz { Title=quiz.Title,Mode=QuizMode.BlockBlast,Items=blocks.Select(b=>new SavedQuestion{Question=b.Term,Answer=b.Definition}).ToList() };
+        try { StudyProfile.Require(profile); await store.SaveAsync(saved); activeQuizId=saved.Id; } catch(Exception ex){StatusMessage=StudyErrors.Friendly(ex);return;}
         StartNewGame();
         IsEditorVisible = false;
         IsToolsVisible = false;
@@ -314,11 +323,12 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void StartNewGame()
     {
+        StudyProfile.Require(profile);
         engine.StartNewGame(quiz.Blocks);
         IsPlaying=true;
         sessionTimer.Restart();
         Hearts = engine.Hearts;
-        BestScore = Preferences.Default.Get(BestScoreKey(), Preferences.Default.Get($"snapblast_best_{quiz.Title}",0));
+        BestScore = Preferences.Default.Get(BestScoreKey(), 0);
         Score = 0;
         MatchedPairs = 0;
         Combo = 0;
@@ -388,11 +398,11 @@ public partial class MainViewModel : ObservableObject
             var block = engine.Blocks[placed.PairIndex];
             if (result.LinkedPieces.Count > 0)
             {
-                parts.Add($"✔ {block.Term} → {block.Definition}");
+                parts.Add($"Correct: {block.Term} — {block.Definition}");
             }
             else if (result.WrongMatch)
             {
-                parts.Add($"✗ That answer belongs to “{block.Term}”. It turned into junk. −1 heart ({Hearts} left).");
+                parts.Add($"Incorrect. That answer belongs to “{block.Term}”. It turned into junk. −1 heart ({Hearts} left).");
             }
         }
 
@@ -449,6 +459,6 @@ public partial class MainViewModel : ObservableObject
         GameOverText = text;
     }
 
-    private string BestScoreKey() => $"snapblast_best_{activeQuizId}";
+    private string BestScoreKey() => $"snapblast_best_{StudyProfile.Key}_{activeQuizId}";
 }
 

@@ -14,6 +14,7 @@ public sealed class StudyLibraryPage : ContentPage, IQueryAttributable
     private readonly Picker subject=new(){Title="Subject folder"}, sort=new(){Title="Sort by"};
     private List<SavedQuiz> all=[];
     private bool busy;
+    private readonly string profile=StudyProfile.Key;
     private readonly Label status=StudyUi.Text("");
     private readonly ActivityIndicator spinner=new(){Color=StudyUi.C("#9576D0"),HeightRequest=34,IsVisible=false};
     public StudyLibraryPage(LocalQuizStore store,QuizApiClient api)
@@ -24,9 +25,9 @@ public sealed class StudyLibraryPage : ContentPage, IQueryAttributable
     private static bool Eligible(SavedQuiz q,string target)=>target switch {"BlockBlast"=>q.Items.Count>=2,"MultipleChoice"=>q.Mode==QuizMode.MultipleChoice && q.Items.Count>0 && q.ToMultipleChoiceQuestions().Count==q.Items.Count,_=>q.Items.Count>0};
     private async Task Build()
     {
-        root.Clear(); root.Add(StudyUi.Button("‹ Back",()=>Shell.Current.GoToAsync(".."))); root.Add(StudyUi.Text(screen=="progress"?"Study progress":screen=="review"?"Mistake review":mode=="General"?"Quiz library":$"{mode} • quizzes",26,true));
+        StudyProfile.Require(profile); root.Clear(); root.Add(StudyUi.Button("Back",()=>Shell.Current.GoToAsync(".."))); root.Add(StudyUi.Text(screen=="progress"?"Study progress":screen=="review"?"Mistake review":mode=="General"?"Quiz library":$"{mode} • quizzes",26,true));
         if(screen=="progress" || screen=="review"){await Progress();return;}
-        root.Add(StudyUi.Text("General quizzes work in Block Blast, Flashcards and Identification. Multiple choice quizzes also contain three distractors and work in all four modes."));
+        root.Add(StudyUi.Card(StudyUi.Text(api.IsOffline?"Offline library":"Account library",18,true),StudyUi.Text(api.IsOffline?"Stored only in the offline profile on this device. Older shared quizzes are kept here.":"Only this signed-in account’s quizzes are shown. Stored on this device.")));
         root.Add(StudyUi.Button("Create a quiz manually",CreateManual,true));
         if(!api.IsOffline){root.Add(StudyUi.Button("Generate from image or PDF",()=>Generate(false)));root.Add(StudyUi.Button("Generate from camera",()=>Generate(true)));}else root.Add(StudyUi.Text("Offline: AI generation is unavailable. Saved quizzes still work."));
         root.Add(StudyUi.Button("Import shared quiz file",Import));root.Add(spinner);root.Add(status);
@@ -37,7 +38,7 @@ public sealed class StudyLibraryPage : ContentPage, IQueryAttributable
         sort.ItemsSource=new[]{"Recently edited","Title A–Z","Most questions","Subject"};sort.SelectedIndex=0;
         StudyUi.Picker(subject);StudyUi.Picker(sort);search.SetAppThemeColor(SearchBar.TextColorProperty,StudyUi.C("#30283E"),Colors.White);
         search.TextChanged+=SearchChanged;subject.SelectedIndexChanged+=FilterChanged;sort.SelectedIndexChanged+=FilterChanged;
-        root.Add(search);root.Add(subject);root.Add(sort);root.Add(list);RenderList();
+        root.Add(StudyUi.Card(StudyUi.Text("Find a quiz",17,true),search,StudyUi.Text("Subject folder",13,true),subject,StudyUi.Text("Sort by",13,true),sort));root.Add(list);RenderList();
     }
     private static string Folder(SavedQuiz q)=>string.IsNullOrWhiteSpace(q.Subject)?"Unsorted":q.Subject;
     private void SearchChanged(object? s,TextChangedEventArgs e)=>RenderList();
@@ -49,8 +50,8 @@ public sealed class StudyLibraryPage : ContentPage, IQueryAttributable
         found=sort.SelectedIndex switch {1=>found.OrderBy(q=>q.Title,StringComparer.OrdinalIgnoreCase),2=>found.OrderByDescending(q=>q.Items.Count),3=>found.OrderBy(Folder).ThenBy(q=>q.Title),_=>found.OrderByDescending(q=>q.UpdatedUtc)};
         foreach(var group in found.GroupBy(Folder))
         {
-            list.Add(StudyUi.Text(group.Key,17,true));
-            foreach(var q in group)list.Add(StudyUi.Card(StudyUi.Text(q.Title,18,true),StudyUi.Text($"{q.Items.Count} questions • {(q.Mode==QuizMode.MultipleChoice?"Multiple choice":"General")}"),StudyUi.Button("Study",()=>Play(q),true),StudyUi.Button("Manage quiz",()=>Manage(q))));
+            list.Add(StudyUi.Heading(group.Key,"folder"));
+            foreach(var q in group)list.Add(StudyUi.Card(StudyUi.Text(q.Title,18,true),StudyUi.Text($"{q.Items.Count} questions  |  {(q.Mode==QuizMode.MultipleChoice?"Multiple choice":"General")}"),StudyUi.Button("Study",()=>Play(q),true),StudyUi.Button("Manage quiz",()=>Manage(q))));
         }
         if(list.Children.Count==0)list.Add(StudyUi.Text("No matching quizzes. Create or import one to get started."));
         if(mode=="MultipleChoice")list.Add(StudyUi.Text("Only quizzes with four valid options for every question appear here. Repair older quizzes in the general library."));
@@ -79,11 +80,11 @@ public sealed class StudyLibraryPage : ContentPage, IQueryAttributable
         var choice=await DisplayActionSheetAsync(q.Title,"Cancel","Delete","Edit","Move to subject folder","Export / share","Review mistakes","Practice mistakes");
         switch(choice){
             case "Edit": await Shell.Current.GoToAsync($"quizeditor?mode={q.Mode}&id={Uri.EscapeDataString(q.Id)}&target={mode}");break;
-            case "Move to subject folder":var folder=await DisplayPromptAsync("Subject folder","Enter an existing or new subject name.",initialValue:Folder(q),maxLength:80);if(folder is not null){q.Subject=string.IsNullOrWhiteSpace(folder)?"Unsorted":folder.Trim();await store.SaveAsync(q);await Build();}break;
+            case "Move to subject folder":var folder=await DisplayPromptAsync("Subject folder","Enter an existing or new subject name.",initialValue:Folder(q),maxLength:80);if(folder is not null){q.Subject=string.IsNullOrWhiteSpace(folder)?"Unsorted":folder.Trim();StudyProfile.Require(profile);await store.SaveAsync(q);await Build();}break;
             case "Export / share":await Export(q);break;
             case "Review mistakes":await Shell.Current.GoToAsync($"quizlibrary?screen=review&id={Uri.EscapeDataString(q.Id)}");break;
             case "Practice mistakes":await Shell.Current.GoToAsync($"studyplay?mode=Identification&practice=1&id={Uri.EscapeDataString(q.Id)}");break;
-            case "Delete":if(await DisplayAlertAsync("Delete quiz?",q.Title,"Delete","Cancel")){await store.DeleteAsync(q.Id);await Build();}break;
+            case "Delete":if(await DisplayAlertAsync("Delete quiz?",q.Title+" and its mistake history, study sessions and high score will be removed from this profile.","Delete","Cancel")){StudyProfile.Require(profile);await store.DeleteAsync(q.Id);await Build();}break;
         }
     }
     private async Task Generate(bool camera)
@@ -98,7 +99,7 @@ public sealed class StudyLibraryPage : ContentPage, IQueryAttributable
             var data=type==QuizMode.MultipleChoice?await api.GenerateMultipleChoiceAsync(file,null,cts.Token,provider):await api.GenerateQuizAsync(file,null,cts.Token,provider);
             if(data is null||data.Blocks.Count==0)throw new InvalidOperationException("No questions were generated. Try a clearer document or another provider.");
             var q=new SavedQuiz{Mode=type.Value,Title=data.Title,Items=data.Blocks.Select(b=>new SavedQuestion{Question=b.Term,Answer=b.Definition,WrongAnswers=type==QuizMode.MultipleChoice?b.Distractors.ToList():[]}).ToList()};
-            Validate(q);var folder=await DisplayPromptAsync("Subject folder","Name this subject (optional).",initialValue:"Unsorted",maxLength:80);q.Subject=string.IsNullOrWhiteSpace(folder)?"Unsorted":folder.Trim();await store.SaveAsync(q);status.Text=$"Saved {q.Items.Count} questions. Review the generated answers before studying.";
+            Validate(q);var folder=await DisplayPromptAsync("Subject folder","Name this subject (optional).",initialValue:"Unsorted",maxLength:80);q.Subject=string.IsNullOrWhiteSpace(folder)?"Unsorted":folder.Trim();StudyProfile.Require(profile);await store.SaveAsync(q);status.Text=$"Saved {q.Items.Count} questions. Review the generated answers before studying.";
             await Shell.Current.GoToAsync($"quizeditor?mode={q.Mode}&id={q.Id}&target={mode}");
         }catch(Exception ex){status.Text=StudyErrors.Friendly(ex);}finally{busy=false;root.IsEnabled=true;spinner.IsVisible=spinner.IsRunning=false;}
     }
@@ -113,11 +114,17 @@ public sealed class StudyLibraryPage : ContentPage, IQueryAttributable
     }
     private async Task Import()
     {
-        if(busy)return;busy=true;try{var file=await FilePicker.Default.PickAsync(new PickOptions{PickerTitle="Choose a SnapBlast JSON quiz"});if(file is null)return;await using var input=await file.OpenReadAsync();using var buffer=new MemoryStream();var chunk=new byte[8192];int n;while((n=await input.ReadAsync(chunk))>0){if(buffer.Length+n>10*1024*1024)throw new InvalidOperationException("Quiz file is larger than 10 MB.");buffer.Write(chunk,0,n);}buffer.Position=0;var q=await JsonSerializer.DeserializeAsync<SavedQuiz>(buffer,new JsonSerializerOptions{PropertyNameCaseInsensitive=true});if(q is null)throw new InvalidOperationException("Invalid quiz file.");Validate(q);q.Id=Guid.NewGuid().ToString("N");await store.SaveAsync(q);status.Text="Quiz imported as a new copy.";await Build();}finally{busy=false;}
+        if(busy)return;busy=true;try{var file=await FilePicker.Default.PickAsync(new PickOptions{PickerTitle="Choose a SnapBlast JSON quiz"});if(file is null)return;await using var input=await file.OpenReadAsync();using var buffer=new MemoryStream();var chunk=new byte[8192];int n;while((n=await input.ReadAsync(chunk))>0){if(buffer.Length+n>10*1024*1024)throw new InvalidOperationException("Quiz file is larger than 10 MB.");buffer.Write(chunk,0,n);}buffer.Position=0;var q=await JsonSerializer.DeserializeAsync<SavedQuiz>(buffer,new JsonSerializerOptions{PropertyNameCaseInsensitive=true});if(q is null)throw new InvalidOperationException("Invalid quiz file.");Validate(q);q.Id=Guid.NewGuid().ToString("N");StudyProfile.Require(profile);await store.SaveAsync(q);status.Text="Quiz imported as a new copy.";await Build();}finally{busy=false;}
     }
     private async Task Progress()
     {
-        var d=StudyProgress.Snapshot();var a=d.Attempts.Where(x=>quizId.Length==0||x.QuizId==quizId).ToList();var sessions=d.Sessions.Where(x=>quizId.Length==0||x.QuizId==quizId).ToList();var missed=StudyProgress.Missed(quizId.Length==0?null:quizId);
+        var quizzes=(await store.GetAllAsync()).ToDictionary(q=>q.Id); var d=StudyProgress.Snapshot();
+        bool Active(string id)=>quizzes.ContainsKey(id)||StudyProgress.IsSample(id);
+        bool Selected(string id)=>quizId.Length==0||id==quizId;
+        string FolderFor(string id)=>quizzes.TryGetValue(id,out var q)?Folder(q):"Sample quizzes";
+        var a=d.Attempts.Where(x=>Active(x.QuizId)&&Selected(x.QuizId)).ToList();
+        var sessions=d.Sessions.Where(x=>Selected(x.QuizId)&&(Active(x.QuizId)||x.QuizId=="" && x.Reason=="Practice complete")).ToList();
+        var missed=a.GroupBy(x=>(x.QuizId,x.Question,x.Answer)).Select(g=>g.OrderByDescending(x=>x.Utc).First()).Where(x=>!x.Correct).ToList();
         if(StudyProgress.LastError is not null)root.Add(StudyUi.Text("Progress file could not be read. Your data has not been reset."));
         if(screen=="progress"){
             var days=a.Select(x=>x.Utc.ToLocalTime().Date).Distinct().ToHashSet();var streak=0;var cursor=DateTime.Today;if(!days.Contains(cursor))cursor=cursor.AddDays(-1);while(days.Contains(cursor)){streak++;cursor=cursor.AddDays(-1);}
@@ -127,16 +134,44 @@ public sealed class StudyLibraryPage : ContentPage, IQueryAttributable
             root.Add(StudyUi.Text("Most frequently missed concepts",18,true));foreach(var g in groups.Where(g=>g.Any(x=>!x.Correct)).OrderByDescending(g=>g.Count(x=>!x.Correct)).Take(10))root.Add(StudyUi.Card(StudyUi.Text(g.Key.Question,16,true),StudyUi.Text($"{g.Count(x=>!x.Correct)} missed / {g.Count()} attempts • {100.0*g.Count(x=>x.Correct)/g.Count():F0}% correct"),StudyUi.Text(g.Key.Answer)));
 
             var accuracy=a.Count==0?"—":$"{100.0*a.Count(x=>x.Correct)/a.Count:F1}%";
-            root.Add(StudyUi.Card(StudyUi.Text("Overview",20,true),StudyUi.Text($"Attempts: {a.Count}\nCorrect: {a.Count(x=>x.Correct)}\nIncorrect: {a.Count(x=>!x.Correct)}\nAccuracy: {accuracy}\nCompleted sessions: {sessions.Count}\nSession time: {TimeSpan.FromSeconds(sessions.Sum(s=>s.Seconds)):g}\nDistinct concepts: {a.Select(x=>(x.QuizId,x.Question,x.Answer)).Distinct().Count()}\nOutstanding mistakes: {missed.Count}")));
+            root.Add(StudyUi.Heading("Overview","analytics"));
+            var metrics=new (string Label,string Value)[]{("Attempts",a.Count.ToString()),("Accuracy",accuracy),("Correct",a.Count(x=>x.Correct).ToString()),("Incorrect",a.Count(x=>!x.Correct).ToString()),("Completed sessions",sessions.Count.ToString()),("Session time",TimeSpan.FromSeconds(sessions.Sum(s=>s.Seconds)).ToString(@"hh\:mm\:ss")),("Distinct concepts",a.Select(x=>(x.QuizId,x.Question,x.Answer)).Distinct().Count().ToString()),("Outstanding mistakes",missed.Count.ToString())};
+            for(var i=0;i<metrics.Length;i+=2){var grid=new Grid{ColumnDefinitions={new ColumnDefinition{Width=GridLength.Star},new ColumnDefinition{Width=GridLength.Star}},ColumnSpacing=10};grid.Add(StudyUi.Metric(metrics[i].Label,metrics[i].Value),0,0);if(i+1<metrics.Length)grid.Add(StudyUi.Metric(metrics[i+1].Label,metrics[i+1].Value),1,0);root.Add(grid);}
+            root.Add(StudyUi.Heading("Performance by game mode","blocks"));
             foreach(var g in a.GroupBy(x=>x.Mode))root.Add(StudyUi.Card(StudyUi.Text(g.Key,18,true),StudyUi.Text($"{g.Count()} attempts • {100.0*g.Count(x=>x.Correct)/g.Count():F1}% correct")));
-            var quizzes=await store.GetAllAsync();foreach(var g in a.GroupBy(x=>quizzes.FirstOrDefault(q=>q.Id==x.QuizId)?.Subject??"Unsorted / practice"))root.Add(StudyUi.Card(StudyUi.Text(g.Key,18,true),StudyUi.Text($"{g.Count()} attempts • {100.0*g.Count(x=>x.Correct)/g.Count():F1}% correct")));
+            root.Add(StudyUi.Heading("Performance by subject","folder"));
+            foreach(var g in a.GroupBy(x=>FolderFor(x.QuizId)))root.Add(StudyUi.Card(StudyUi.Text(g.Key,18,true),StudyUi.Text($"{g.Count()} attempts • {100.0*g.Count(x=>x.Correct)/g.Count():F1}% correct")));
+            root.Add(StudyUi.Heading("Performance by quiz","library"));
             foreach(var g in a.GroupBy(x=>x.QuizTitle))root.Add(StudyUi.Card(StudyUi.Text(g.Key,18,true),StudyUi.Text($"{g.Count()} attempts • {100.0*g.Count(x=>x.Correct)/g.Count():F1}% correct")));
             foreach(var g in a.GroupBy(x=>x.Utc.ToLocalTime().Date).OrderByDescending(g=>g.Key).Take(14))root.Add(StudyUi.Text($"{g.Key:MMM d}: {g.Count()} attempts, {g.Count(x=>x.Correct)} correct"));
             var blast=sessions.Where(x=>x.Mode=="BlockBlast").ToList();if(blast.Count>0)root.Add(StudyUi.Card(StudyUi.Text("Block Blast records",18,true),StudyUi.Text($"Best score: {blast.Max(x=>x.Score)}\nBest streak: {blast.Max(x=>x.BestStreak)}\nLines cleared: {blast.Sum(x=>x.Lines)}")));
             var timed=a.Where(x=>x.Seconds>0).ToList();if(timed.Count>0)root.Add(StudyUi.Text($"Average measured response: {timed.Average(x=>x.Seconds):F1} seconds"));
             root.Add(StudyUi.Text("Recent completed sessions",18,true));foreach(var s in sessions.OrderByDescending(x=>x.Utc).Take(20))root.Add(StudyUi.Text($"{s.Utc.ToLocalTime():MMM d} • {s.QuizTitle} • {s.Mode} • {s.Score} points • {s.Reason}"));
         }
-        root.Add(StudyUi.Text("Mistakes to practice",20,true));if(missed.Count==0)root.Add(StudyUi.Text("No outstanding mistakes."));else{root.Add(StudyUi.Button("Practice mistakes — identification",()=>Shell.Current.GoToAsync($"studyplay?mode=Identification&practice=1&id={Uri.EscapeDataString(quizId)}"),true));root.Add(StudyUi.Button("Practice mistakes — flashcards",()=>Shell.Current.GoToAsync($"studyplay?mode=Flashcards&practice=1&id={Uri.EscapeDataString(quizId)}")));foreach(var q in missed)root.Add(StudyUi.Card(StudyUi.Text(q.Question,16,true),StudyUi.Text(q.Answer)));}
-        if(screen=="review"){root.Add(StudyUi.Text("Recent mistake history",18,true));foreach(var x in a.Where(x=>!x.Correct).OrderByDescending(x=>x.Utc).Take(50))root.Add(StudyUi.Card(StudyUi.Text(x.Question,16,true),StudyUi.Text("Correct: "+x.Answer),StudyUi.Text("Your response: "+x.Given),StudyUi.Text($"{x.Mode} • {x.Utc.ToLocalTime():MMM d}")));}
+        root.Add(StudyUi.Heading("Mistakes to practice", "review"));
+        root.Add(StudyUi.Metric("Outstanding questions",missed.Count.ToString()));
+        if(missed.Count==0)root.Add(StudyUi.Text("No outstanding mistakes in active quizzes."));
+        else {
+            root.Add(StudyUi.Button("Practice all mistakes",()=>Shell.Current.GoToAsync($"studyplay?mode=Identification&practice=1&id={Uri.EscapeDataString(quizId)}"),true));
+            root.Add(StudyUi.Button("Practice with flashcards",()=>Shell.Current.GoToAsync($"studyplay?mode=Flashcards&practice=1&id={Uri.EscapeDataString(quizId)}")));
+            foreach(var folder in missed.GroupBy(x=>FolderFor(x.QuizId)).OrderBy(g=>g.Key)) {
+                root.Add(StudyUi.Heading(folder.Key,"folder"));
+                foreach(var group in folder.GroupBy(x=>x.QuizId)) {
+                    var id=group.Key; var name=quizzes.TryGetValue(id,out var q)?q.Title:group.First().QuizTitle;
+                    var card=new List<View>{StudyUi.Heading(name,"library"),StudyUi.Text($"{group.Count()} outstanding questions",13,true),StudyUi.Button("Practice this quiz",()=>Shell.Current.GoToAsync($"studyplay?mode=Identification&practice=1&id={Uri.EscapeDataString(id)}"),true),StudyUi.Button("Review flashcards",()=>Shell.Current.GoToAsync($"studyplay?mode=Flashcards&practice=1&id={Uri.EscapeDataString(id)}"))};
+                    foreach(var x in group)card.Add(StudyUi.Card(StudyUi.Text(x.Question,16,true),StudyUi.Text("Correct answer",12,true),StudyUi.Text(x.Answer),StudyUi.Text($"Last missed in {x.Mode} | {x.Utc.ToLocalTime():MMM d}",12)));
+                    root.Add(StudyUi.Card(card.ToArray()));
+                }
+            }
+        }
+        if(screen=="review") {
+            root.Add(StudyUi.Heading("Recent mistake history","history"));
+            foreach(var folder in a.Where(x=>!x.Correct).OrderByDescending(x=>x.Utc).Take(50).GroupBy(x=>FolderFor(x.QuizId))) {
+                root.Add(StudyUi.Heading(folder.Key,"folder"));
+                foreach(var g in folder.GroupBy(x=>x.QuizTitle)) {root.Add(StudyUi.Text(g.Key,16,true));foreach(var x in g)root.Add(StudyUi.Card(StudyUi.Text(x.Question,16,true),StudyUi.Text("Correct answer",12,true),StudyUi.Text(x.Answer),StudyUi.Text("Your response",12,true),StudyUi.Text(x.Given),StudyUi.Text($"{x.Mode} | {x.Utc.ToLocalTime():MMM d}",12)));}
+            }
+            var orphan=d.Attempts.Where(x=>!Active(x.QuizId)&&Selected(x.QuizId)&&!x.Correct).GroupBy(x=>x.QuizId).ToList();
+            if(orphan.Count>0){root.Add(StudyUi.Heading("Deleted / unavailable quiz history","delete"));root.Add(StudyUi.Text("Legacy records are separate and cannot be practiced. Remove them to clear this history."));foreach(var g in orphan){var id=g.Key;root.Add(StudyUi.Card(StudyUi.Text(g.First().QuizTitle,17,true),StudyUi.Text($"{g.Count()} previous mistakes"),StudyUi.Button("Remove history",async()=>{if(await DisplayAlertAsync("Remove history?","This permanently clears the attempts and sessions for this unavailable quiz.","Remove","Cancel")){StudyProfile.Require(profile);StudyProgress.DeleteQuiz(profile,id);await Build();}})));}}
+        }
     }
 }

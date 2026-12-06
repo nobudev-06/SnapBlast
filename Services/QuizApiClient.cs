@@ -22,6 +22,7 @@ public sealed class QuizApiClient(HttpClient httpClient)
     {
         SignOut();
         IsOffline = true;
+        StudyProfile.Offline();
     }
 
     /// <summary>
@@ -42,7 +43,10 @@ public sealed class QuizApiClient(HttpClient httpClient)
 
         var result = JsonSerializer.Deserialize<AuthResult>(body, JsonOptions)
             ?? throw new InvalidOperationException("The API returned an empty authentication response.");
+        if (string.IsNullOrWhiteSpace(result.UserId) || string.IsNullOrWhiteSpace(result.AccessToken))
+            throw new InvalidOperationException("The API returned incomplete account information.");
         await SecureStorage.Default.SetAsync(TokenKey, result.AccessToken);
+        StudyProfile.SignIn(result.UserId);
         httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", result.AccessToken);
         DisplayName = string.IsNullOrWhiteSpace(result.DisplayName) ? result.Email : result.DisplayName;
         IsOffline = false;
@@ -51,6 +55,7 @@ public sealed class QuizApiClient(HttpClient httpClient)
 
     public void SignOut()
     {
+        StudyProfile.SignOut();
         SecureStorage.Default.Remove(TokenKey);
         httpClient.DefaultRequestHeaders.Authorization = null;
         DisplayName = string.Empty;
@@ -67,6 +72,8 @@ public sealed class QuizApiClient(HttpClient httpClient)
 
     private async Task<GeneratedQuizResult?> PostDocumentAsync(string endpoint, FileResult file, string? title, CancellationToken cancellationToken, string provider)
     {
+        var profile = StudyProfile.Key;
+        StudyProfile.Require(profile);
         if (IsOffline)
         {
             throw new InvalidOperationException(OfflineMessage);
@@ -100,6 +107,7 @@ public sealed class QuizApiClient(HttpClient httpClient)
             throw new InvalidOperationException(DescribeError(response.StatusCode, responseBody));
         }
 
+        StudyProfile.Require(profile);
         return JsonSerializer.Deserialize<GeneratedQuizResult>(responseBody, JsonOptions);
     }
 
@@ -122,6 +130,7 @@ public sealed class QuizApiClient(HttpClient httpClient)
 public sealed class AuthResult
 {
     public string AccessToken { get; init; } = string.Empty;
+    public string UserId { get; init; } = string.Empty;
     public string DisplayName { get; init; } = string.Empty;
     public string Email { get; init; } = string.Empty;
 }

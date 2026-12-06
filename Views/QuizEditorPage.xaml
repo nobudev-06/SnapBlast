@@ -25,7 +25,7 @@
                                     <Grid ColumnDefinitions="*,Auto">
                                         <Label Grid.Column="0" Text="{Binding Heading}" FontAttributes="Bold"
                                                TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" VerticalOptions="Center" />
-                                        <Button Grid.Column="1" Text="Remove" Command="{Binding RemoveCommand}"
+                                        <Button ImageSource="{AppThemeBinding Light=mi_delete.png, Dark=mi_delete_white.png}" Grid.Column="1" Text="Remove" Command="{Binding RemoveCommand}"
                                                 IsEnabled="{Binding CanRemove}" BackgroundColor="#F4B6B6"
                                                 TextColor="#7A1F1F" CornerRadius="10" HeightRequest="38" Padding="12,0" />
                                     </Grid>
@@ -44,7 +44,7 @@
                                                         <Entry Grid.Column="0" Text="{Binding Text}" Placeholder="A wrong answer"
                                                                TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" PlaceholderColor="#8A7FA0"
                                                                BackgroundColor="{AppThemeBinding Light=#F7F3FB, Dark=#403353}" />
-                                                        <Button Grid.Column="1" Text="✕" Command="{Binding RemoveCommand}"
+                                                        <Button ImageSource="{AppThemeBinding Light=mi_delete.png, Dark=mi_delete_white.png}" Grid.Column="1" Text="" SemanticProperties.Description="Remove wrong answer" Command="{Binding RemoveCommand}"
                                                                 IsEnabled="{Binding CanRemove}" BackgroundColor="#F4B6B6"
                                                                 TextColor="#7A1F1F" CornerRadius="10"
                                                                 WidthRequest="44" HeightRequest="44" Padding="0" />
@@ -52,7 +52,7 @@
                                                 </DataTemplate>
                                             </BindableLayout.ItemTemplate>
                                         </VerticalStackLayout>
-                                        <Button Text="+ Add wrong answer" Command="{Binding AddWrongAnswerCommand}"
+                                        <Button ImageSource="{AppThemeBinding Light=mi_add.png, Dark=mi_add_white.png}" Text="Add wrong answer" Command="{Binding AddWrongAnswerCommand}"
                                                 IsEnabled="{Binding CanAddWrongAnswer}" BackgroundColor="{AppThemeBinding Light=#E8DFF5, Dark=#403353}"
                                                 TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" CornerRadius="10" HeightRequest="40" />
                                     </VerticalStackLayout>
@@ -62,7 +62,7 @@
                     </BindableLayout.ItemTemplate>
                 </VerticalStackLayout>
 
-                <Button Text="{Binding AddItemText}" Command="{Binding AddItemCommand}"
+                <Button ImageSource="{AppThemeBinding Light=mi_add.png, Dark=mi_add_white.png}" Text="{Binding AddItemText}" Command="{Binding AddItemCommand}"
                         BackgroundColor="{AppThemeBinding Light=#E8DFF5, Dark=#403353}" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" CornerRadius="12" />
 
                 <HorizontalStackLayout IsVisible="{Binding IsBusy}" Spacing="10">
@@ -74,11 +74,11 @@
         </ScrollView>
 
         <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="8" Padding="12" BackgroundColor="{AppThemeBinding Light=White, Dark=#282234}">
-            <Button Grid.Column="0" Text="Cancel" Command="{Binding CancelCommand}" IsEnabled="{Binding IsNotBusy}"
+            <Button ImageSource="{AppThemeBinding Light=mi_back.png, Dark=mi_back_white.png}" Grid.Column="0" Text="Cancel" Command="{Binding CancelCommand}" IsEnabled="{Binding IsNotBusy}"
                     BackgroundColor="{AppThemeBinding Light=#E8DFF5, Dark=#403353}" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" CornerRadius="12" />
-            <Button Grid.Column="1" Text="Save" Command="{Binding SaveCommand}" IsEnabled="{Binding IsNotBusy}"
+            <Button ImageSource="mi_save_white.png" Grid.Column="1" Text="Save" Command="{Binding SaveCommand}" IsEnabled="{Binding IsNotBusy}"
                     BackgroundColor="#7654D6" TextColor="White" CornerRadius="12" />
-            <Button Grid.Column="2" Text="Save &amp; play" Command="{Binding SaveAndPlayCommand}" IsEnabled="{Binding IsNotBusy}"
+            <Button ImageSource="mi_play_white.png" Grid.Column="2" Text="Save &amp; play" Command="{Binding SaveAndPlayCommand}" IsEnabled="{Binding IsNotBusy}"
                     BackgroundColor="#329B61" TextColor="White" CornerRadius="12" />
         </Grid>
     </Grid>
