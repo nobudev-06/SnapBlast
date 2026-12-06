@@ -12,6 +12,12 @@ public sealed class GeminiOptions
     public string Model { get; init; } = "gemini-3.8-flash";
 }
 
+public sealed class GroqOptions
+{
+    public string ApiKey { get; init; } = string.Empty;
+    public string Model { get; init; } = "qwen/qwen3.8-27b";
+}
+
 public sealed class MongoOptions
 {
     public string ConnectionString { get; init; } = string.Empty;
@@ -43,3 +49,4 @@ public sealed class OcrOptions
     public string TessdataPath { get; init; } = string.Empty;
     public string Language { get; init; } = "eng";
 }
+

@@ -39,6 +39,12 @@
             </CollectionView.ItemTemplate>
         </CollectionView>
 
+        <Border Grid.Row="0" IsVisible="{Binding IsBusy}" ZIndex="10" BackgroundColor="#EEF7F3FB" Stroke="Transparent">
+            <VerticalStackLayout VerticalOptions="Center" HorizontalOptions="Center" Spacing="8">
+                <ActivityIndicator IsRunning="{Binding IsBusy}" Color="#7654D6" WidthRequest="36" HeightRequest="36" />
+                <Label Text="Loading saved quizzes…" TextColor="#172033" />
+            </VerticalStackLayout>
+        </Border>
         <Label Grid.Row="1" Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}" TextColor="#B3261E" />
 
         <Grid Grid.Row="2" ColumnDefinitions="*,2*" ColumnSpacing="8">
@@ -49,3 +55,4 @@
         </Grid>
     </Grid>
 </ContentPage>
+

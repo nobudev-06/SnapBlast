@@ -9,7 +9,7 @@
     <Grid RowDefinitions="Auto,Auto,*" Padding="12,8" RowSpacing="8">
 
         <!-- Stats and navigation -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,*,*,Auto,Auto" ColumnSpacing="6">
+        <Grid Grid.Row="0" IsEnabled="{Binding IsNotBusy}" ColumnDefinitions="*,*,*,Auto,Auto" ColumnSpacing="6">
             <Border Grid.Column="0" Padding="8,4" StrokeShape="RoundRectangle 10" BackgroundColor="{StaticResource Primary}" Stroke="Transparent">
                 <VerticalStackLayout Spacing="0">
                     <Label Text="SCORE" FontSize="9" TextColor="White" />
@@ -39,7 +39,10 @@
         <!-- Reading panel: the full text of whatever piece you touched, plus feedback on your last move -->
         <Border Grid.Row="1" Padding="12,8" StrokeShape="RoundRectangle 14" BackgroundColor="White" Stroke="{StaticResource MacaronLavender}">
             <VerticalStackLayout Spacing="2">
-                <Label Text="{Binding FocusTitle}" FontSize="10" CharacterSpacing="2" TextColor="{StaticResource Primary}" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <Label Text="{Binding FocusTitle}" FontSize="10" CharacterSpacing="2" TextColor="{StaticResource Primary}" VerticalOptions="Center" />
+                    <Label Grid.Column="1" Text="{Binding HeartsText}" FontSize="23" TextColor="#DC3545" FontAttributes="Bold" SemanticProperties.Description="Remaining hearts" />
+                </Grid>
                 <Label Text="{Binding FocusText}" FontSize="16" FontAttributes="Bold" TextColor="#172033"
                        LineBreakMode="WordWrap" MaxLines="3" />
                 <Label Text="{Binding StatusMessage}" FontSize="12" TextColor="#4B5563"
@@ -49,10 +52,9 @@
 
         <!-- Game area: board + tray, with overlays on top -->
         <Grid Grid.Row="2">
-            <views:BlastPlayView x:Name="PlayView" />
+            <views:BlastPlayView x:Name="PlayView" IsEnabled="{Binding IsNotBusy}" />
 
-            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}"
-                               Color="{StaticResource Primary}" HorizontalOptions="Center" VerticalOptions="Center" />
+
 
             <!-- Game over -->
             <Border IsVisible="{Binding IsGameOver}" Padding="20" Margin="16" StrokeShape="RoundRectangle 20"
@@ -67,7 +69,7 @@
             </Border>
 
             <!-- Quiz tools -->
-            <Border IsVisible="{Binding IsToolsVisible}" Padding="14" StrokeShape="RoundRectangle 18"
+            <Border IsVisible="{Binding IsToolsVisible}" IsEnabled="{Binding IsNotBusy}" Padding="14" StrokeShape="RoundRectangle 18"
                     BackgroundColor="#F7FFFFFF" Stroke="{StaticResource MacaronLavender}">
                 <ScrollView>
                     <VerticalStackLayout Spacing="10">
@@ -78,6 +80,11 @@
                                 BackgroundColor="{StaticResource MacaronMint}" TextColor="{StaticResource MacaronInk}" />
                         <Button Text="My quizzes" Command="{Binding OpenMyQuizzesCommand}"
                                 BackgroundColor="{StaticResource MacaronLavender}" TextColor="{StaticResource MacaronInk}" />
+                        <VerticalStackLayout IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}" Spacing="4">
+                            <Label Text="AI provider" FontAttributes="Bold" TextColor="#172033" />
+                            <Picker ItemsSource="{Binding AiProviders}" SelectedItem="{Binding SelectedAiProvider, Mode=TwoWay}" TextColor="#172033" />
+                            <Label Text="Gemini: full PDFs and photos. Groq: photos and short text PDFs." FontSize="11" TextColor="#4B5563" LineBreakMode="WordWrap" />
+                        </VerticalStackLayout>
                         <Button Text="Open camera" Command="{Binding CaptureQuizImageCommand}"
                                 IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}"
                                 BackgroundColor="{StaticResource MacaronPink}" TextColor="{StaticResource MacaronInk}" />
@@ -87,7 +94,7 @@
 
                         <Label Text="HOW TO PLAY" FontAttributes="Bold" FontSize="12" TextColor="#172033" Margin="0,6,0,0" />
                         <Label FontSize="12" TextColor="#4B5563" LineBreakMode="WordWrap"
-                               Text="1) Place a QUESTION (purple) anywhere. 2) Drop its ANSWER (green) so it touches ONLY that question and both vanish. A wrong answer turns into grey junk. 3) Fill a whole row or column to blast every piece on it. Decoy answers share the same shape, so read before you drop. Streaks multiply your points." />
+                               Text="1) Place a QUESTION (purple) anywhere. 2) Drop its ANSWER (green) so it touches ONLY that question and both vanish. A wrong answer turns into grey junk and costs one heart. Lose all three hearts and the game ends. 3) Fill a whole row or column to blast every piece on it. Decoy answers share the same shape, so read before you drop. Streaks multiply your points." />
 
                         <!-- Review and edit quiz pairs (opens after AI generation) -->
                         <Border IsVisible="{Binding IsEditorVisible}" Padding="12" StrokeShape="RoundRectangle 14" BackgroundColor="{StaticResource MacaronLavender}">
@@ -115,6 +122,16 @@
                     </VerticalStackLayout>
                 </ScrollView>
             </Border>
+            <Grid IsVisible="{Binding IsBusy}" BackgroundColor="#DDF7F3FB" ZIndex="20" InputTransparent="False">
+                <Border Padding="20" Margin="20" VerticalOptions="Center" HorizontalOptions="Center" BackgroundColor="White" StrokeShape="RoundRectangle 18" Stroke="{StaticResource MacaronLavender}">
+                    <VerticalStackLayout Spacing="10">
+                        <ActivityIndicator IsRunning="{Binding IsBusy}" Color="{StaticResource Primary}" HeightRequest="42" WidthRequest="42" />
+                        <Label Text="Generating your quiz…" FontAttributes="Bold" TextColor="#172033" HorizontalTextAlignment="Center" />
+                        <Label Text="{Binding StatusMessage}" TextColor="#4B5563" FontSize="12" HorizontalTextAlignment="Center" LineBreakMode="WordWrap" />
+                    </VerticalStackLayout>
+                </Border>
+            </Grid>
         </Grid>
     </Grid>
 </ContentPage>
+

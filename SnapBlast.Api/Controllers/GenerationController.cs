@@ -12,9 +12,9 @@ namespace SnapBlast.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/generation")]
-public sealed class GenerationController(GeminiQuizService generator, IQuizRepository quizzes, IOptions<UploadOptions> uploadOptions) : ControllerBase
+public sealed class GenerationController(QuizProviderRouter generator, IQuizRepository quizzes, IOptions<UploadOptions> uploadOptions) : ControllerBase
 {
-    private delegate Task<GeneratedQuizPayload> Generator(Stream document, string contentType, string? title, CancellationToken cancellationToken);
+    private delegate Task<GeneratedQuizPayload> Generator(Stream document, string contentType, string? title, string provider, CancellationToken cancellationToken);
 
     // Block Blast: term/definition pairs
     [HttpPost("quiz-from-document")]
@@ -34,13 +34,15 @@ public sealed class GenerationController(GeminiQuizService generator, IQuizRepos
         var settings = uploadOptions.Value;
         if (file.Length > settings.MaxBytes || !settings.AllowedContentTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase)) return BadRequest("The document type or size is not allowed.");
 
+        if (!string.Equals(request.Provider, "Gemini", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(request.Provider, "Groq", StringComparison.OrdinalIgnoreCase)) return BadRequest("Choose Gemini or Groq.");
         GeneratedQuizPayload generated;
         try
         {
             await using var stream = file.OpenReadStream();
-            generated = await generate(stream, file.ContentType, request.Title, cancellationToken);
+            generated = await generate(stream, file.ContentType, request.Title, request.Provider, cancellationToken);
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException or JsonException or KeyNotFoundException)
+        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException or JsonException or KeyNotFoundException or TaskCanceledException)
         {
             // Return the reason to the app instead of a blank 500.
             return StatusCode(StatusCodes.Status502BadGateway, $"Quiz generation failed: {exception.Message}");

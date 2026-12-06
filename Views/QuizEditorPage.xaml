@@ -64,6 +64,10 @@
                 <Button Text="{Binding AddItemText}" Command="{Binding AddItemCommand}"
                         BackgroundColor="#E8DFF5" TextColor="#172033" CornerRadius="12" />
 
+                <HorizontalStackLayout IsVisible="{Binding IsBusy}" Spacing="10">
+                    <ActivityIndicator IsRunning="{Binding IsBusy}" Color="#7654D6" WidthRequest="28" HeightRequest="28" />
+                    <Label Text="Saving quiz…" VerticalOptions="Center" TextColor="#172033" />
+                </HorizontalStackLayout>
                 <Label Text="{Binding StatusMessage}" IsVisible="{Binding HasStatus}" TextColor="#B3261E" />
             </VerticalStackLayout>
         </ScrollView>
@@ -78,3 +82,4 @@
         </Grid>
     </Grid>
 </ContentPage>
+

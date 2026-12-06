@@ -57,6 +57,9 @@ public partial class MultipleChoiceViewModel : ObservableObject
     public bool IsPlayingVisible => Stage == GameStage.Playing;
     public bool IsFinishedVisible => Stage == GameStage.Finished;
     public bool IsNotBusy => !IsBusy;
+    public IReadOnlyList<string> AiProviders => AiProviderPreference.Choices;
+    [ObservableProperty] private string selectedAiProvider = AiProviderPreference.Current;
+    partial void OnSelectedAiProviderChanged(string value) => AiProviderPreference.Current = value;
 
     // ---------- Building a quiz ----------
 
@@ -85,6 +88,7 @@ public partial class MultipleChoiceViewModel : ObservableObject
     /// <summary>Called by the page every time it appears.</summary>
     public async Task OnAppearingAsync()
     {
+        SelectedAiProvider = AiProviderPreference.Current;
         IsOnline = !apiClient.IsOffline;
 
         if (store.PendingPlayId is not { } id)
@@ -166,9 +170,9 @@ public partial class MultipleChoiceViewModel : ObservableObject
         try
         {
             IsBusy = true;
-            StatusMessage = "Sending the document to Google AI for text extraction and question writing...";
+            StatusMessage = $"Generating questions with {SelectedAiProvider}...";
 
-            var generated = await apiClient.GenerateMultipleChoiceAsync(file, null, CancellationToken.None);
+            var generated = await apiClient.GenerateMultipleChoiceAsync(file, null, CancellationToken.None, SelectedAiProvider);
             if (generated is null || generated.Blocks.Count == 0)
             {
                 StatusMessage = "The AI returned no questions. Try a clearer photo or a different document.";
@@ -299,3 +303,4 @@ public partial class MultipleChoiceViewModel : ObservableObject
     [RelayCommand]
     private Task BackToMenu() => Shell.Current.GoToAsync("//gamemode_selection");
 }
+

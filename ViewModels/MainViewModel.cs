@@ -45,6 +45,11 @@ public partial class MainViewModel : ObservableObject
     private int score;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HeartsText))]
+    private int hearts = BlastEngine.MaxHearts;
+    public string HeartsText => new string('♥', Hearts) + new string('♡', BlastEngine.MaxHearts - Hearts);
+
+    [ObservableProperty]
     private int matchedPairs;
 
     [ObservableProperty]
@@ -90,6 +95,9 @@ public partial class MainViewModel : ObservableObject
     private int boardVersion;
 
     public bool IsNotBusy => !IsBusy;
+    public IReadOnlyList<string> AiProviders => AiProviderPreference.Choices;
+    [ObservableProperty] private string selectedAiProvider = AiProviderPreference.Current;
+    partial void OnSelectedAiProviderChanged(string value) => AiProviderPreference.Current = value;
 
     public MainViewModel(QuizApiClient apiClient, LocalQuizStore store)
     {
@@ -137,6 +145,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Called by the page every time it appears.</summary>
     public async Task OnAppearingAsync()
     {
+        SelectedAiProvider = AiProviderPreference.Current;
         IsOnline = !apiClient.IsOffline;
 
         if (store.PendingPlayId is not { } id)
@@ -238,11 +247,11 @@ public partial class MainViewModel : ObservableObject
         try
         {
             IsBusy = true;
-            StatusMessage = "Sending the document to Google AI for text extraction and quiz generation...";
+            StatusMessage = $"Generating quiz with {SelectedAiProvider}...";
 
             // Title is null so the AI picks one from the document
             // (CustomQuizTitle defaults to "Networking basics", which would be forced onto every quiz).
-            var generated = await apiClient.GenerateQuizAsync(file, null, CancellationToken.None);
+            var generated = await apiClient.GenerateQuizAsync(file, null, CancellationToken.None, SelectedAiProvider);
             if (generated is null || generated.Blocks.Count == 0)
             {
                 StatusMessage = "The AI returned no quiz pairs. You can enter the pairs manually.";
@@ -310,6 +319,7 @@ public partial class MainViewModel : ObservableObject
     private void StartNewGame()
     {
         engine.StartNewGame(quiz.Blocks);
+        Hearts = engine.Hearts;
         BestScore = Preferences.Default.Get(BestScoreKey(), 0);
         Score = 0;
         MatchedPairs = 0;
@@ -333,6 +343,7 @@ public partial class MainViewModel : ObservableObject
 
     public bool TryPlacePiece(BlastPiece piece, int row, int column)
     {
+        if (IsBusy || IsGameOver) return false;
         var result = engine.Place(piece, row, column);
         if (!result.Success)
         {
@@ -342,6 +353,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         Score = engine.Score;
+        Hearts = engine.Hearts;
         Combo = engine.Streak;
         MatchedPairs = engine.MatchedPairs;
         MatchFeedback = result.Headline;
@@ -376,7 +388,7 @@ public partial class MainViewModel : ObservableObject
             }
             else if (result.WrongMatch)
             {
-                parts.Add($"✗ That answer belongs to “{block.Term}”. It turned into junk until a line clears it.");
+                parts.Add($"✗ That answer belongs to “{block.Term}”. It turned into junk. −1 heart ({Hearts} left).");
             }
         }
 
@@ -403,7 +415,7 @@ public partial class MainViewModel : ObservableObject
 
         if (result.GameOver)
         {
-            parts.Add("No room left for the pieces in your tray!");
+            parts.Add(Hearts == 0 ? "All hearts lost!" : "No room left for the pieces in your tray!");
         }
 
         return string.Join("  ", parts);
@@ -413,7 +425,8 @@ public partial class MainViewModel : ObservableObject
     {
         IsGameOver = true;
 
-        var text = $"Score {engine.Score} (best {BestScore})\n" +
+        var reason = engine.Hearts == 0 ? "All three hearts lost." : "No pieces fit on the board.";
+        var text = reason + "\n\n" + $"Score {engine.Score} (best {BestScore})\n" +
                    $"Matches {engine.MatchedPairs}  •  Wrong {engine.WrongMatches}  •  Best streak {engine.BestStreak}";
 
         var review = engine.MissedPairs
@@ -430,3 +443,4 @@ public partial class MainViewModel : ObservableObject
 
     private string BestScoreKey() => $"snapblast_best_{quiz.Title}";
 }
+

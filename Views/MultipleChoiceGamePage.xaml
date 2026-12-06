@@ -9,7 +9,7 @@
 
             <Grid ColumnDefinitions="*,Auto">
                 <Label Text="MULTIPLE CHOICE" FontSize="14" CharacterSpacing="3" TextColor="{StaticResource Primary}" VerticalOptions="Center" />
-                <Button Grid.Column="1" Text="Menu"
+                <Button Grid.Column="1" Text="Menu" IsEnabled="{Binding IsNotBusy}"
                         Command="{Binding BackToMenuCommand}"
                         BackgroundColor="{StaticResource MacaronPeach}"
                         TextColor="{StaticResource MacaronInk}" />
@@ -18,10 +18,15 @@
             <!-- ============ SETUP: create a quiz ============ -->
             <VerticalStackLayout IsVisible="{Binding IsSetupVisible}" Spacing="14">
                 <Label Text="Build a quiz" Style="{StaticResource Headline}" />
-                <Label Text="Create your own quiz, open one you saved, or let Google AI write questions from a photo or PDF of your notes (online only)."
+                <Label Text="Create your own quiz, open one you saved, or let your chosen AI write questions from a photo or PDF of your notes (online only)."
                        TextColor="#4B5563"
                        LineBreakMode="WordWrap" />
 
+                <VerticalStackLayout IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}" Spacing="4">
+                            <Label Text="AI provider" FontAttributes="Bold" TextColor="#172033" />
+                            <Picker ItemsSource="{Binding AiProviders}" SelectedItem="{Binding SelectedAiProvider, Mode=TwoWay}" TextColor="#172033" />
+                            <Label Text="Gemini: full PDFs and photos. Groq: photos and short text PDFs." FontSize="11" TextColor="#4B5563" LineBreakMode="WordWrap" />
+                        </VerticalStackLayout>
                 <FlexLayout Wrap="Wrap">
                     <Button Text="Create quiz"
                             Command="{Binding CreateQuizCommand}"
@@ -55,7 +60,12 @@
                             Margin="0,0,8,8" />
                 </FlexLayout>
 
-                <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Color="{StaticResource Primary}" />
+                <Border IsVisible="{Binding IsBusy}" Padding="14" BackgroundColor="White" StrokeShape="RoundRectangle 14">
+                    <HorizontalStackLayout Spacing="12" HorizontalOptions="Center">
+                        <ActivityIndicator IsRunning="{Binding IsBusy}" Color="{StaticResource Primary}" WidthRequest="32" HeightRequest="32" />
+                        <Label Text="Generating your quiz…" FontAttributes="Bold" TextColor="#172033" VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                </Border>
                 <Label Text="{Binding StatusMessage}" TextColor="#4B5563" LineBreakMode="WordWrap" />
             </VerticalStackLayout>
 
@@ -129,3 +139,4 @@
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>
+

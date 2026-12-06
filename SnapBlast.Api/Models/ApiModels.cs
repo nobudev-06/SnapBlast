@@ -41,6 +41,7 @@ public sealed class GenerateQuizRequest
 {
     public string? Title { get; init; }
     public bool Save { get; init; }
+    public string Provider { get; init; } = "Gemini";
 }
 
 public sealed class GameBlockResponse
@@ -55,3 +56,4 @@ public sealed class GeneratedQuizPayload
     public string Title { get; init; } = string.Empty;
     public IReadOnlyList<GameBlockResponse> Blocks { get; init; } = [];
 }
+

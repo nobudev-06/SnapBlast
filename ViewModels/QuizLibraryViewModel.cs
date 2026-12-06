@@ -67,6 +67,8 @@ public partial class QuizLibraryViewModel : ObservableObject, IQueryAttributable
     private string statusMessage = string.Empty;
 
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+    [ObservableProperty] private bool isBusy;
+    private int pendingLoads;
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
@@ -74,7 +76,6 @@ public partial class QuizLibraryViewModel : ObservableObject, IQueryAttributable
         {
             Mode = mode;
             OnPropertyChanged(nameof(PageTitle));
-            _ = LoadAsync();
         }
     }
 
@@ -82,6 +83,8 @@ public partial class QuizLibraryViewModel : ObservableObject, IQueryAttributable
     public async Task LoadAsync()
     {
         var mode = Mode;
+        pendingLoads++;
+        IsBusy = true;
         try
         {
             var saved = await store.GetAllAsync(mode);
@@ -101,6 +104,10 @@ public partial class QuizLibraryViewModel : ObservableObject, IQueryAttributable
         catch (Exception exception)
         {
             StatusMessage = $"Could not load your quizzes: {exception.Message}";
+        }
+        finally
+        {
+            IsBusy = --pendingLoads > 0;
         }
     }
 
@@ -143,3 +150,4 @@ public partial class QuizLibraryViewModel : ObservableObject, IQueryAttributable
         }
     }
 }
+

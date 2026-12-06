@@ -9,15 +9,16 @@ namespace SnapBlast.Game;
 ///  1. Every wave gives 3 pieces: a question, its answer, and a decoy with the SAME SHAPE as one of them
 ///     (a wrong answer for the question, or a wrong question for the answer).
 ///  2. Place a question first. Then drop its answer so it touches ONLY that question: both vanish (a match).
-///  3. An answer that touches any other question is a wrong match: it turns into grey junk and costs points.
+///  3. An answer that touches any other question is a wrong match: it turns into grey junk, costs points, and consumes one heart.
 ///  4. Fill a whole row or column to blast it. Every piece touching that line is removed completely,
 ///     so no half pieces are ever left behind.
-///  5. The quiz cycles forever. The game ends when none of the pieces in the tray fit on the board.
+///  5. The quiz cycles forever. The game ends when hearts reach zero or none of the pieces in the tray fit on the board.
 /// </summary>
 public sealed class BlastEngine
 {
     public const int BoardSize = 8;
     public const int TraySize = 3;
+    public const int MaxHearts = 3;
 
     private static readonly (int Row, int Column)[] Directions = new (int Row, int Column)[]
     {
@@ -48,6 +49,7 @@ public sealed class BlastEngine
     public int BestStreak { get; private set; }
     public int MatchedPairs { get; private set; }
     public int WrongMatches { get; private set; }
+    public int Hearts { get; private set; } = MaxHearts;
     public int LinesCleared { get; private set; }
     public int Waves { get; private set; }
     public bool IsGameOver { get; private set; }
@@ -76,6 +78,7 @@ public sealed class BlastEngine
         BestStreak = 0;
         MatchedPairs = 0;
         WrongMatches = 0;
+        Hearts = MaxHearts;
         LinesCleared = 0;
         Waves = 0;
         IsGameOver = false;
@@ -207,6 +210,7 @@ public sealed class BlastEngine
             piece.IsJunk = true;
             result.WrongMatch = true;
             WrongMatches++;
+            Hearts = Math.Max(0, Hearts - 1);
             missedPairs.Add(piece.PairIndex);
         }
 
@@ -309,7 +313,7 @@ public sealed class BlastEngine
         result.Headline = BuildHeadline(linkedQuestions.Count > 0, lineCount, wrong, result.PerfectClear);
 
         // 4. New pieces once the tray is empty, then check whether anything still fits.
-        if (tray.All(trayPiece => trayPiece is null))
+        if (Hearts > 0 && tray.All(trayPiece => trayPiece is null))
         {
             GenerateWave();
             result.NewWave = true;
@@ -346,7 +350,7 @@ public sealed class BlastEngine
     }
 
     private void CheckGameOver() =>
-        IsGameOver = !tray.Any(trayPiece => trayPiece is not null && HasAnyPlacement(trayPiece));
+        IsGameOver = Hearts == 0 || !tray.Any(trayPiece => trayPiece is not null && HasAnyPlacement(trayPiece));
 
     // ---------- Waves ----------
 
@@ -471,3 +475,4 @@ public sealed class BlastEngine
         return choice >= mainPair ? choice + 1 : choice;
     }
 }
+

@@ -58,14 +58,14 @@ public sealed class QuizApiClient(HttpClient httpClient)
     }
 
     /// <summary>Block Blast: extracts text and generates term/definition pairs.</summary>
-    public Task<GeneratedQuizResult?> GenerateQuizAsync(FileResult file, string? title, CancellationToken cancellationToken) =>
-        PostDocumentAsync("api/generation/quiz-from-document", file, title, cancellationToken);
+    public Task<GeneratedQuizResult?> GenerateQuizAsync(FileResult file, string? title, CancellationToken cancellationToken, string provider = "Gemini") =>
+        PostDocumentAsync("api/generation/quiz-from-document", file, title, cancellationToken, provider);
 
     /// <summary>Multiple choice: extracts text and generates questions with wrong answers (distractors).</summary>
-    public Task<GeneratedQuizResult?> GenerateMultipleChoiceAsync(FileResult file, string? title, CancellationToken cancellationToken) =>
-        PostDocumentAsync("api/generation/multiple-choice-from-document", file, title, cancellationToken);
+    public Task<GeneratedQuizResult?> GenerateMultipleChoiceAsync(FileResult file, string? title, CancellationToken cancellationToken, string provider = "Gemini") =>
+        PostDocumentAsync("api/generation/multiple-choice-from-document", file, title, cancellationToken, provider);
 
-    private async Task<GeneratedQuizResult?> PostDocumentAsync(string endpoint, FileResult file, string? title, CancellationToken cancellationToken)
+    private async Task<GeneratedQuizResult?> PostDocumentAsync(string endpoint, FileResult file, string? title, CancellationToken cancellationToken, string provider)
     {
         if (IsOffline)
         {
@@ -79,6 +79,7 @@ public sealed class QuizApiClient(HttpClient httpClient)
         content.Add(fileContent, "file", file.FileName);
         content.Add(new StringContent(title ?? string.Empty), "Title");
         content.Add(new StringContent("false"), "Save");
+        content.Add(new StringContent(provider), "Provider");
 
         var token = await SecureStorage.Default.GetAsync(TokenKey);
         if (!string.IsNullOrWhiteSpace(token))
@@ -136,3 +137,4 @@ public sealed class GeneratedBlock
     public string Definition { get; init; } = string.Empty;
     public IReadOnlyList<string> Distractors { get; init; } = [];
 }
+

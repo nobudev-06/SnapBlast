@@ -10,6 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<MongoOptions>(builder.Configuration.GetSection("Mongo"));
 builder.Services.Configure<GeminiOptions>(builder.Configuration.GetSection("Gemini"));
+builder.Services.Configure<GroqOptions>(builder.Configuration.GetSection("Groq"));
 builder.Services.Configure<UploadOptions>(builder.Configuration.GetSection("Uploads"));
 builder.Services.Configure<AuthenticationOptions>(builder.Configuration.GetSection("Authentication"));
 
@@ -21,6 +22,8 @@ builder.Services.AddSingleton<IQuizRepository, MongoQuizRepository>();
 builder.Services.AddSingleton<IPasswordHasher<UserDocument>, PasswordHasher<UserDocument>>();
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddHttpClient<GeminiQuizService>(client => client.BaseAddress = new Uri("https://generativelanguage.googleapis.com/"));
+builder.Services.AddHttpClient<GroqQuizService>(client => client.BaseAddress = new Uri("https://api.groq.com/"));
+builder.Services.AddScoped<QuizProviderRouter>();
 
 var authOptions = builder.Configuration.GetSection("Authentication").Get<AuthenticationOptions>() ?? new();
 if (Encoding.UTF8.GetByteCount(authOptions.JwtSecret) < 32) throw new InvalidOperationException("Authentication:JwtSecret must be configured with at least 32 bytes.");
