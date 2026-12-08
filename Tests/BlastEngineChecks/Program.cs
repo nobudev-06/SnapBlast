@@ -21,7 +21,13 @@ var tests = new (string Name, Action Run)[]
     ("No remaining fitting piece ends game", NoRoom),
     ("Original decoy shape rule is retained", DecoyShape),
     ("Restart resets game state", Restart),
-    ("Missed pair returns in next wave", RetryNextWave),
+    ("Missed question gets only its missing answer", RetryNextWave),
+    ("Missed answer-first pair gets only its missing question", RetryMissingQuestion),
+    ("Both live halves defer retry", RetryBothPresent),
+    ("Two intervening waves before another retry offer", RetryCooldown),
+    ("Normal wave and decoys avoid active identities", NormalUnique),
+    ("Small quiz can generate a shorter tray", ShortTray),
+    ("All identities on board ends without duplicate pieces", ExhaustedIdentities),
     ("Correct match cancels pending retry", RetryCancelled),
     ("Unanswered retry stays pending", RetryUnanswered),
 };
@@ -34,16 +40,12 @@ foreach (var (name, run) in tests)
 Console.WriteLine($"{tests.Length - failures}/{tests.Length} checks passed.");
 return failures == 0 ? 0 : 1;
 
-static GameBlock[] Quiz() =>
-[
-    new() { Term = "Q0", Definition = "A0" },
-    new() { Term = "Q1", Definition = "A1" },
-    new() { Term = "Q2", Definition = "A2" },
-];
-static BlastEngine Fresh()
+static GameBlock[] Quiz(int count = 3) => Enumerable.Range(0, count)
+    .Select(i => new GameBlock { Term = $"Q{i}", Definition = $"A{i}" }).ToArray();
+static BlastEngine Fresh(int count = 3)
 {
     var e = new BlastEngine(new Random(42));
-    e.StartNewGame(Quiz());
+    e.StartNewGame(Quiz(count));
     // Reserve two slots so synthetic moves don't generate new waves accidentally.
     var tray = (BlastPiece?[])e.Tray;
     tray[1] = Piece(BlastKind.Question, 0);
@@ -169,14 +171,22 @@ static void Restart()
     Check(e.Hearts == 3 && e.BoardPieces.Count == 0 && e.MissedPairs.Count == 0 && e.Score == 0 && e.WrongMatches == 0 && e.Tray.Count(p => p != null) == 3, "Restart did not reset state");
 }
 
-static void FinishWave(BlastEngine e)
+// Deterministically consume a final tray slot to exercise the real wave generator.
+// Synthetic fixtures bypass the generator, but every generated tray is checked.
+static void AdvanceWave(BlastEngine e, BlastKind kind, int pair, int r, int c)
 {
-    // Use safe, deterministic one-cell pieces to consume remaining tray slots.
     var tray = (BlastPiece?[])e.Tray;
-    tray[1] = Piece(BlastKind.Question, 2);
-    tray[2] = Piece(BlastKind.Question, 2);
-    Check(e.Place(tray[1]!, 7, 0).Success, "First spare slot");
-    Check(e.Place(tray[2]!, 7, 2).Success, "Second spare slot");
+    Array.Clear(tray);
+    Drop(e, Piece(kind, pair), r, c);
+    UniqueTray(e);
+}
+static void FinishWave(BlastEngine e) => AdvanceWave(e, BlastKind.Question, 2, 7, 0);
+static void UniqueTray(BlastEngine e)
+{
+    var live = e.BoardPieces.Where(p => !p.IsJunk).Select(p => (p.PairIndex, p.Kind)).ToHashSet();
+    var offered = e.Tray.OfType<BlastPiece>().Select(p => (p.PairIndex, p.Kind)).ToArray();
+    Check(offered.Distinct().Count() == offered.Length, "Duplicate identities inside generated tray");
+    Check(offered.All(p => !live.Contains(p)), "Generated duplicate of a live board block");
 }
 static void RetryNextWave()
 {
@@ -184,7 +194,67 @@ static void RetryNextWave()
     Drop(e, Piece(BlastKind.Answer, 1), 2, 3);
     Check(e.PendingRetries == 1, "Miss not queued");
     FinishWave(e);
-    Check(e.Waves == 2 && e.Tray.Any(p => p is { PairIndex: 0, Kind: BlastKind.Question }) && e.Tray.Any(p => p is { PairIndex: 0, Kind: BlastKind.Answer }), "Both halves must return next wave");
+    Check(e.Waves == 2 && !e.Tray.Any(p => p is { PairIndex: 0, Kind: BlastKind.Question }) && e.Tray.Any(p => p is { PairIndex: 0, Kind: BlastKind.Answer }), "Only missing answer should return next wave");
+}
+static void RetryMissingQuestion()
+{
+    var e = Fresh();
+    Drop(e, Piece(BlastKind.Answer, 0), 2, 2);
+    Drop(e, Piece(BlastKind.Answer, 1), 4, 4);
+    var wrong = Drop(e, Piece(BlastKind.Question, 1), 2, 3);
+    Check(wrong.WrongMatch && e.PendingRetries == 1, "Missed question should be queued");
+    FinishWave(e);
+    Check(e.Tray.Any(p => p is { PairIndex: 1, Kind: BlastKind.Question }) && !e.Tray.Any(p => p is { PairIndex: 1, Kind: BlastKind.Answer }), "Grey question should be replaceable; live answer should not repeat");
+}
+static void RetryBothPresent()
+{
+    var e = Fresh();
+    Drop(e, Piece(BlastKind.Question, 0), 2, 2);
+    Drop(e, Piece(BlastKind.Answer, 0), 4, 4);
+    Drop(e, Piece(BlastKind.Answer, 1), 2, 3);
+    FinishWave(e);
+    Check(e.PendingRetries == 1 && !e.Tray.Any(p => p?.PairIndex == 0), "A retry with both live halves must be deferred");
+}
+static void RetryCooldown()
+{
+    var e = Fresh(8);
+    Drop(e, Piece(BlastKind.Question, 0), 2, 2);
+    Drop(e, Piece(BlastKind.Question, 2), 5, 5);
+    Drop(e, Piece(BlastKind.Answer, 1), 2, 3);
+    AdvanceWave(e, BlastKind.Question, 3, 7, 0);
+    Check(e.Waves == 2 && e.Tray.Any(p => p is { PairIndex: 0, Kind: BlastKind.Answer }), "First retry missing");
+    Drop(e, Piece(BlastKind.Answer, 0), 5, 6); // turns grey; its own question remains waiting
+    AdvanceWave(e, BlastKind.Question, 4, 7, 2);
+    Check(e.Waves == 3 && !e.Tray.Any(p => p?.PairIndex == 0), "Retry repeated during first cooldown wave");
+    AdvanceWave(e, BlastKind.Question, 5, 7, 4);
+    Check(e.Waves == 4 && !e.Tray.Any(p => p?.PairIndex == 0), "Retry repeated during second cooldown wave");
+    AdvanceWave(e, BlastKind.Question, 6, 7, 6);
+    Check(e.Waves == 5 && e.Tray.Any(p => p is { PairIndex: 0, Kind: BlastKind.Answer }), "Retry did not return after cooldown");
+}
+static void NormalUnique()
+{
+    var e = Fresh(5);
+    Drop(e, Piece(BlastKind.Question, 0), 2, 2);
+    Drop(e, Piece(BlastKind.Answer, 1), 4, 4);
+    FinishWave(e);
+    Check(e.Tray.OfType<BlastPiece>().Count() == 3 && e.PendingRetries == 0, "Expected normal three-piece wave");
+}
+static void ShortTray()
+{
+    var e = Fresh(2);
+    Drop(e, Piece(BlastKind.Question, 0), 0, 0);
+    Drop(e, Piece(BlastKind.Answer, 0), 3, 0);
+    AdvanceWave(e, BlastKind.Question, 1, 0, 3);
+    Check(e.Tray.OfType<BlastPiece>().Count() == 1 && e.Tray.Any(p => p is { PairIndex: 1, Kind: BlastKind.Answer }) && !e.IsGameOver, "Only available unique block should be offered");
+}
+static void ExhaustedIdentities()
+{
+    var e = Fresh(2);
+    Drop(e, Piece(BlastKind.Question, 0), 0, 0);
+    Drop(e, Piece(BlastKind.Answer, 0), 3, 0);
+    Drop(e, Piece(BlastKind.Question, 1), 0, 3);
+    AdvanceWave(e, BlastKind.Answer, 1, 3, 3);
+    Check(e.NoUniqueBlocksAvailable && e.IsGameOver && e.Hearts == 3 && e.Tray.All(p => p is null), "Exhaustion must not flood board with repeats");
 }
 static void RetryCancelled()
 {

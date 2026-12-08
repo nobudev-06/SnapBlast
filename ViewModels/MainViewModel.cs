@@ -455,7 +455,7 @@ public partial class MainViewModel : ObservableObject
 
         if (result.GameOver)
         {
-            parts.Add(Hearts == 0 ? "All hearts lost!" : "No room left for the pieces in your tray!");
+            parts.Add(Hearts == 0 ? "All hearts lost!" : engine.NoUniqueBlocksAvailable ? "All usable questions and answers are already on the board." : "No room left for the pieces in your tray!");
         }
 
         return string.Join("  ", parts);
@@ -467,7 +467,7 @@ public partial class MainViewModel : ObservableObject
         sessionTimer.Stop();
         StudyFeedback.Play("over");
 
-        var reason = engine.Hearts == 0 ? "All three hearts lost." : "No pieces fit on the board.";
+        var reason = engine.Hearts == 0 ? "All three hearts lost." : engine.NoUniqueBlocksAvailable ? "All usable questions and answers are already on the board. Match the waiting pairs sooner next game." : "No pieces fit on the board.";
         StudyProgress.Session(activeQuizId,quiz.Title,"BlockBlast",engine.Score,engine.MatchedPairs,engine.WrongMatches,sessionTimer.Elapsed.TotalSeconds,engine.BestStreak,engine.LinesCleared,reason);
         var total=engine.MatchedPairs+engine.WrongMatches;
         var text = $"{(total==0?"No matches attempted":$"Match accuracy: {100.0*engine.MatchedPairs/total:F1}%")} • {engine.LinesCleared} lines cleared\n{sessionTimer.Elapsed:mm\\:ss} elapsed\n" + reason + "\n\n" + $"Score {engine.Score} (best {BestScore})\n" +

@@ -6,15 +6,17 @@ namespace SnapBlast.Game;
 /// Endless Block Blast with quiz pieces.
 ///
 /// Rules:
-///  1. Every wave gives 3 pieces: a question, its answer, and a decoy with the SAME SHAPE as one of them
-///     (a wrong answer for the question, or a wrong question for the answer).
+///  1. Waves offer up to 3 unique usable question/answer blocks. Never offer a half
+///     already active on the board. Prefer a fresh pair and a same-kind, same-shape decoy.
 ///  2. Place either kind first. An edge-adjacent correct counterpart wins over unrelated contacts.
 ///     Clear one pair per placement; prefer the largest shared edge, then the top-left counterpart.
 ///  3. If only incorrect opposite-kind contacts exist, the new piece becomes junk and costs one heart.
 ///  4. Fill a whole row or column to blast it. Every piece touching that line is removed completely,
 ///     so no half pieces are ever left behind.
-///  5. Missed questions take priority on tray refreshes until matched correctly.
-///  6. The quiz cycles forever. The game ends when hearts reach zero or none of the pieces in the tray fit on the board.
+///  5. Missed questions are retried using only missing halves, with two intervening
+///     waves after an offer when other questions are available.
+///  6. The game ends at zero hearts, when no tray piece fits, or when every usable
+///     question and answer is already on the board and there is no unique piece to offer.
 /// </summary>
 public sealed class BlastEngine
 {
@@ -34,8 +36,10 @@ public sealed class BlastEngine
     private readonly Queue<int> deck = new();
     private readonly HashSet<int> missedPairs = [];
     private readonly Queue<int> retryQueue = new();
-    private int? offeredRetry;
-    public int PendingRetries => retryQueue.Count + (offeredRetry.HasValue ? 1 : 0);
+    public const int RetryGapWaves = 2;
+    private readonly Dictionary<int, int> retryNotBeforeWave = new();
+    public int PendingRetries => retryQueue.Count;
+    public bool NoUniqueBlocksAvailable { get; private set; }
     private IReadOnlyList<GameBlock> blocks = [];
     private int nextPieceId;
 
@@ -78,7 +82,8 @@ public sealed class BlastEngine
         deck.Clear();
         missedPairs.Clear();
         retryQueue.Clear();
-        offeredRetry = null;
+        retryNotBeforeWave.Clear();
+        NoUniqueBlocksAvailable = false;
 
         Score = 0;
         Streak = 0;
@@ -217,7 +222,7 @@ public sealed class BlastEngine
             result.LinkedPieces.AddRange(removed);
             MatchedPairs++;
             // A correct match made before or during a scheduled retry satisfies it.
-            if (offeredRetry == piece.PairIndex) offeredRetry = null;
+            retryNotBeforeWave.Remove(piece.PairIndex);
             if (retryQueue.Contains(piece.PairIndex))
             {
                 var remaining = retryQueue.Where(index => index != piece.PairIndex).ToArray();
@@ -233,7 +238,11 @@ public sealed class BlastEngine
             Hearts = Math.Max(0, Hearts - 1);
             var missed = result.InteractionQuestion!.PairIndex;
             missedPairs.Add(missed);
-            if (offeredRetry != missed && !retryQueue.Contains(missed)) retryQueue.Enqueue(missed);
+            if (!retryQueue.Contains(missed))
+            {
+                retryQueue.Enqueue(missed);
+                retryNotBeforeWave[missed] = Waves + 1;
+            }
         }
 
         // 2. Lines. Checked with the new piece on the board and before anything is removed,
@@ -338,7 +347,7 @@ public sealed class BlastEngine
         if (Hearts > 0 && tray.All(trayPiece => trayPiece is null))
         {
             GenerateWave();
-            result.NewWave = true;
+            result.NewWave = !NoUniqueBlocksAvailable;
         }
 
         CheckGameOver();
@@ -383,54 +392,119 @@ public sealed class BlastEngine
 
     private void GenerateWave()
     {
-        // Missed pairs bypass the normal deck and its active-board exclusion.
-        // Both pieces are generated even when a counterpart is already on the board.
-        // An unanswered retry goes to the back of the queue so other mistakes are not starved.
-        if (offeredRetry is int unresolved && !retryQueue.Contains(unresolved)) retryQueue.Enqueue(unresolved);
-        offeredRetry = retryQueue.Count > 0 ? retryQueue.Dequeue() : null;
-        var pair = offeredRetry ?? DrawPair();
-        var decoyIsAnswer = random.NextDouble() < 0.6;
-        var decoyPair = PickDecoyPair(pair, decoyIsAnswer);
+        var nextWave = Waves + 1;
+        // Junk still occupies cells but is not a usable question or answer.
+        var active = boardPieces.Where(piece => !piece.IsJunk)
+            .Select(piece => (piece.PairIndex, piece.Kind)).ToHashSet();
+        var selected = new List<(int PairIndex, BlastKind Kind)>();
+        var pending = retryQueue.ToHashSet();
+        var allPairs = Enumerable.Range(0, blocks.Count).ToArray();
+
+        bool Available(int pair, BlastKind kind) =>
+            !active.Contains((pair, kind)) && !selected.Contains((pair, kind));
+        bool HasMissing(int pair) => Available(pair, BlastKind.Question) || Available(pair, BlastKind.Answer);
+        bool BothMissing(int pair) => Available(pair, BlastKind.Question) && Available(pair, BlastKind.Answer);
+        bool HasBoardHalf(int pair) => active.Contains((pair, BlastKind.Question)) || active.Contains((pair, BlastKind.Answer));
+        bool Ready(int pair) => !retryNotBeforeWave.TryGetValue(pair, out var due) || nextWave >= due;
+        bool Ordinary(int pair) => !pending.Contains(pair);
+
+        void Add(int pair, BlastKind kind)
+        {
+            if (selected.Count < TraySize && Available(pair, kind)) selected.Add((pair, kind));
+        }
+        void AddMissing(int pair)
+        {
+            Add(pair, BlastKind.Question);
+            Add(pair, BlastKind.Answer);
+        }
+
+        // Oldest eligible retry first. A retry with both halves on the board is deferred.
+        // Do not remove a retry until the player actually matches the pair.
+        int? retry = null;
+        foreach (var pair in retryQueue)
+        {
+            if (Ready(pair) && HasMissing(pair)) { retry = pair; break; }
+        }
+        if (retry is int retryPair) AddMissing(retryPair);
+
+        // Keep the familiar fresh pair + decoy whenever space in the tray allows it.
+        // A single missing retry half can be followed by a whole fresh pair.
+        if (TraySize - selected.Count >= 2)
+        {
+            var fresh = DrawPair(pair => Ordinary(pair) && BothMissing(pair));
+            if (fresh is int freshPair) AddMissing(freshPair);
+        }
+
+        // Fill with unique halves only. Prefer a waiting counterpart sometimes, just
+        // like the original helpful decoy, or choose another eligible quiz item.
+        while (selected.Count < TraySize)
+        {
+            var candidates = allPairs.Where(pair => Ordinary(pair) && HasMissing(pair)).ToArray();
+            if (candidates.Length == 0) break;
+            var waiting = candidates.Where(HasBoardHalf).ToArray();
+            var pair = waiting.Length > 0 && random.NextDouble() < 0.5
+                ? waiting[random.Next(waiting.Length)]
+                : candidates[random.Next(candidates.Length)];
+            var kinds = new[] { BlastKind.Question, BlastKind.Answer }
+                .Where(kind => Available(pair, kind)).ToArray();
+            Add(pair, kinds[random.Next(kinds.Length)]);
+        }
+
+        // Tiny quizzes may run out of ordinary identities during a cooldown.
+        // Prefer a short tray to flooding it with retry pairs. Only relax the
+        // cooldown when otherwise there would be no new pieces at all.
+        if (selected.Count == 0)
+        {
+            foreach (var pair in retryQueue)
+            {
+                if (!HasMissing(pair)) continue;
+                AddMissing(pair);
+                break;
+            }
+        }
+
+        // Rotate every actually offered retry and apply its cooldown. Never let a
+        // normal draw or a decoy bypass that cooldown and introduce duplicates.
+        var offered = selected.Select(item => item.PairIndex).Distinct()
+            .Where(pending.Contains).ToArray();
+        if (offered.Length > 0)
+        {
+            var remaining = retryQueue.Where(pair => !offered.Contains(pair)).ToArray();
+            retryQueue.Clear();
+            foreach (var pair in remaining) retryQueue.Enqueue(pair);
+            foreach (var pair in offered)
+            {
+                retryQueue.Enqueue(pair);
+                retryNotBeforeWave[pair] = nextWave + RetryGapWaves + 1;
+            }
+        }
+
+        Array.Clear(tray);
+        NoUniqueBlocksAvailable = selected.Count == 0;
+        if (NoUniqueBlocksAvailable) return;
 
         BlastPiece[]? best = null;
         var bestFit = -1;
-
-        // Try a few shape combinations so the wave fits on the board. Later attempts use smaller shapes.
         for (var attempt = 0; attempt < 40; attempt++)
         {
             var maxCells = attempt < 15 ? int.MaxValue : attempt < 28 ? 5 : 4;
             var questionShape = BlastShapes.Pick(random, maxCells);
             var answerShape = BlastShapes.Pick(random, maxCells);
-
-            // The decoy shares its shape with the piece it imitates, so shape never gives the answer away.
-            var wave = new[]
-            {
-                CreatePiece(pair, BlastKind.Question, questionShape),
-                CreatePiece(pair, BlastKind.Answer, answerShape),
-                decoyIsAnswer
-                    ? CreatePiece(decoyPair, BlastKind.Answer, answerShape)
-                    : CreatePiece(decoyPair, BlastKind.Question, questionShape)
-            };
-
+            // All same-kind pieces in a wave share a shape, retaining the
+            // original decoy rule without leaking the correct answer via shape.
+            var wave = selected.Select(item => CreatePiece(item.PairIndex, item.Kind,
+                item.Kind == BlastKind.Question ? questionShape : answerShape)).ToArray();
             var fit = wave.Count(HasAnyPlacement);
             if (fit > bestFit)
             {
                 best = wave;
                 bestFit = fit;
             }
-
-            if (fit == wave.Length)
-            {
-                break;
-            }
+            if (fit == wave.Length) break;
         }
 
         var order = best!.OrderBy(_ => random.Next()).ToArray();
-        for (var slot = 0; slot < TraySize; slot++)
-        {
-            tray[slot] = order[slot];
-        }
-
+        for (var slot = 0; slot < order.Length; slot++) tray[slot] = order[slot];
         Waves++;
     }
 
@@ -450,61 +524,24 @@ public sealed class BlastEngine
         };
     }
 
-    /// <summary>Next quiz pair from a shuffled deck, so every pair comes round before any repeats.</summary>
-    private int DrawPair()
+    /// <summary>Draw an eligible pair from the shuffled deck, keeping skipped items for later.</summary>
+    private int? DrawPair(Func<int, bool> eligible)
     {
-        var active = boardPieces.Where(piece => !piece.IsJunk).Select(piece => piece.PairIndex).ToHashSet();
-
-        for (var attempt = 0; attempt < blocks.Count; attempt++)
+        if (!Enumerable.Range(0, blocks.Count).Any(eligible)) return null;
+        // Start a new cycle only if the remaining deck cannot supply an eligible pair.
+        if (!deck.Any(eligible))
         {
-            if (deck.Count == 0)
-            {
-                RefillDeck();
-            }
-
+            deck.Clear();
+            foreach (var index in Enumerable.Range(0, blocks.Count).OrderBy(_ => random.Next()))
+                deck.Enqueue(index);
+        }
+        var count = deck.Count;
+        for (var attempt = 0; attempt < count; attempt++)
+        {
             var candidate = deck.Dequeue();
-            if (!active.Contains(candidate))
-            {
-                return candidate;
-            }
-
-            deck.Enqueue(candidate); // already waiting on the board, try again later
+            if (eligible(candidate)) return candidate;
+            deck.Enqueue(candidate);
         }
-
-        if (deck.Count == 0)
-        {
-            RefillDeck();
-        }
-
-        return deck.Dequeue();
-    }
-
-    private void RefillDeck()
-    {
-        foreach (var index in Enumerable.Range(0, blocks.Count).OrderBy(_ => random.Next()))
-        {
-            deck.Enqueue(index);
-        }
-    }
-
-    private int PickDecoyPair(int mainPair, bool decoyIsAnswer)
-    {
-        if (decoyIsAnswer && random.NextDouble() < 0.5)
-        {
-            // Twist: sometimes the "decoy" answer really belongs to a question already waiting on the board.
-            var waiting = boardPieces
-                .Where(piece => piece.IsQuestion && !piece.IsJunk && piece.PairIndex != mainPair)
-                .Select(piece => piece.PairIndex)
-                .Distinct()
-                .ToList();
-            if (waiting.Count > 0)
-            {
-                return waiting[random.Next(waiting.Count)];
-            }
-        }
-
-        var choice = random.Next(blocks.Count - 1);
-        return choice >= mainPair ? choice + 1 : choice;
+        return null;
     }
 }
-

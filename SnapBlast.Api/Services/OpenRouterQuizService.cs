@@ -2,13 +2,14 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
 using SnapBlast.Api.Models;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace SnapBlast.Api.Services;
 
-public sealed class OpenRouterQuizService(HttpClient httpClient, IOptions<OpenRouterOptions> options)
+public sealed class OpenRouterQuizService(HttpClient httpClient, IOptions<OpenRouterOptions> options, ILogger<OpenRouterQuizService> logger)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -70,7 +71,7 @@ public sealed class OpenRouterQuizService(HttpClient httpClient, IOptions<OpenRo
             messages = new[] { new { role = "user", content } },
             response_format = new { type = "json_object" },
             temperature = 0.3,
-            max_tokens = 3000,
+            max_tokens = 8192,
             provider = new { require_parameters = true }
         }, options: JsonOptions);
         using var response = await httpClient.SendAsync(request, cancellationToken);
@@ -82,12 +83,49 @@ public sealed class OpenRouterQuizService(HttpClient httpClient, IOptions<OpenRo
             throw new HttpRequestException(message);
         }
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        var choices = json.RootElement.GetProperty("choices");
-        if (choices.GetArrayLength() == 0) throw new InvalidOperationException("OpenRouter returned no quiz.");
-        if(choices[0].TryGetProperty("finish_reason",out var finish) && (finish.GetString() is "length" or "error" or "content_filter")) throw new InvalidOperationException("OpenRouter did not finish the quiz. Try another provider or a smaller source section.");
-        var textResult = choices[0].GetProperty("message").GetProperty("content").GetString();
-        return JsonSerializer.Deserialize<GeneratedQuizPayload>(GeminiQuizService.StripCodeFence(textResult ?? ""), JsonOptions)
-            ?? throw new InvalidOperationException("OpenRouter returned an empty quiz.");
+        var root = json.RootElement;
+        if (!root.TryGetProperty("choices", out var choices) ||
+            choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
+            throw new InvalidOperationException("OpenRouter returned no quiz choices. Try another model.");
+        var choice = choices[0];
+        var reason = ReadString(choice, "finish_reason") ?? "unknown";
+        var actualModel = ReadString(root, "model") ?? settings.Model;
+        var generationId = ReadString(root, "id") ?? "unknown";
+        int? completionTokens = null;
+        if (root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object &&
+            usage.TryGetProperty("completion_tokens", out var tokens) && tokens.ValueKind == JsonValueKind.Number &&
+            tokens.TryGetInt32(out var count)) completionTokens = count;
+        // Log metadata only, never API keys, prompts or quiz contents.
+        logger.LogInformation("OpenRouter generation {GenerationId}: model={Model}, finish_reason={FinishReason}, completion_tokens={CompletionTokens}",
+            generationId, actualModel, reason, completionTokens);
+        switch (reason)
+        {
+            case "length":
+                throw new InvalidOperationException("OpenRouter reached its output token limit (finish_reason=length). Try a smaller section or a model with a larger output limit.");
+            case "error":
+                throw new InvalidOperationException("OpenRouter reported an upstream generation error (finish_reason=error). Try again or select another provider.");
+            case "content_filter":
+                throw new InvalidOperationException("OpenRouter stopped because of a content filter (finish_reason=content_filter).");
+            case "tool_calls":
+                throw new InvalidOperationException("OpenRouter attempted a tool call instead of returning quiz JSON.");
+        }
+        var textResult = choice.TryGetProperty("message", out var message) ? ReadString(message, "content") : null;
+        if (string.IsNullOrWhiteSpace(textResult))
+            throw new InvalidOperationException("OpenRouter returned no quiz text.");
+        try
+        {
+            return JsonSerializer.Deserialize<GeneratedQuizPayload>(GeminiQuizService.StripCodeFence(textResult), JsonOptions)
+                ?? throw new InvalidOperationException("OpenRouter returned an empty quiz.");
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException("OpenRouter returned invalid quiz JSON. Try a smaller section or another model.", ex);
+        }
     }
+
+    private static string? ReadString(JsonElement obj, string name) =>
+        obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var value) &&
+        value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
 }
 
