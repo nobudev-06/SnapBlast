@@ -77,10 +77,10 @@ public sealed class OpenRouterQuizService(HttpClient httpClient, IOptions<OpenRo
         using var response = await httpClient.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            var message = (int)response.StatusCode == 429
+            var errorMessage = (int)response.StatusCode == 429
                 ? "OpenRouter free-tier limit reached. Wait or choose Gemini."
                 : $"OpenRouter returned HTTP {(int)response.StatusCode}. Check server key/model or choose Gemini.";
-            throw new HttpRequestException(message);
+            throw new HttpRequestException(errorMessage);
         }
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
         var root = json.RootElement;
