@@ -25,8 +25,20 @@ public partial class MainViewModel : ObservableObject
     private Quiz quiz = SampleQuiz();
     private string profile = StudyProfile.Key;
     private readonly BlastEngine engine = new();
+    private readonly List<(string Question, string Answer, string Given, bool Correct, int Wave)> matchHistory = [];
+
+    [RelayCommand]
+    private async Task ViewMatchHistory()
+    {
+        StudyProfile.Require(profile);
+        var snapshot = matchHistory.ToArray();
+        var page = new SnapBlast.Views.MatchHistoryPage(snapshot);
+        await Shell.Current.Navigation.PushModalAsync(page);
+    }
     private string activeQuizId = "sample-blockblast";
     private readonly System.Diagnostics.Stopwatch sessionTimer = new();
+    private bool announcedHighScore;
+    private int startingBestScore;
     [ObservableProperty] private bool isPlaying;
     [RelayCommand] private void ShowSetup() { IsPlaying=false; IsGameOver=false; IsToolsVisible=false; StatusMessage="Choose how to start your quiz."; }
     [RelayCommand] private void UseSampleQuiz() { activeQuizId="sample-blockblast"; quiz=SampleQuiz(); Title=quiz.Title; StartNewGame(); }
@@ -196,7 +208,7 @@ public partial class MainViewModel : ObservableObject
         StartNewGame();
         IsEditorVisible = false;
         IsToolsVisible = false;
-        StatusMessage = $"Loaded \"{loaded.Title}\" ({loaded.Blocks.Count} pairs). Place a question, then drop its answer next to it.";
+        StatusMessage = $"Loaded \"{loaded.Title}\" ({loaded.Blocks.Count} pairs). Match question and answer in either order, edge to edge.";
     }
 
     [RelayCommand]
@@ -317,7 +329,7 @@ public partial class MainViewModel : ObservableObject
         StartNewGame();
         IsEditorVisible = false;
         IsToolsVisible = false;
-        StatusMessage = $"Custom quiz loaded with {blocks.Length} pairs. Place a question, then drop its answer next to it.";
+        StatusMessage = $"Custom quiz loaded with {blocks.Length} pairs. Match question and answer in either order, edge to edge.";
     }
 
     [RelayCommand]
@@ -325,10 +337,13 @@ public partial class MainViewModel : ObservableObject
     {
         StudyProfile.Require(profile);
         engine.StartNewGame(quiz.Blocks);
+        matchHistory.Clear();
         IsPlaying=true;
         sessionTimer.Restart();
         Hearts = engine.Hearts;
         BestScore = Preferences.Default.Get(BestScoreKey(), 0);
+        startingBestScore = BestScore;
+        announcedHighScore = false;
         Score = 0;
         MatchedPairs = 0;
         Combo = 0;
@@ -338,20 +353,21 @@ public partial class MainViewModel : ObservableObject
         IsToolsVisible = false;
         FocusTitle = "READING PANEL";
         FocusText = "Tap or drag any piece to read it in full here.";
-        StatusMessage = "1) Place a QUESTION. 2) Drop its ANSWER touching only that question. Fill a row or column to blast it.";
+        StatusMessage = "Match question and answer in either order. Touch a side, not a corner. Fill a row or column to blast it.";
         BoardVersion++;
     }
 
     /// <summary>Called by the page when the player touches a piece.</summary>
     public void FocusPiece(BlastPiece piece)
     {
-        FocusTitle = piece.IsJunk ? "WRONG ANSWER (JUNK)" : piece.IsQuestion ? "QUESTION" : "ANSWER";
+        FocusTitle = piece.IsJunk ? "GREY JUNK BLOCK" : piece.IsQuestion ? "QUESTION" : "ANSWER";
         FocusText = piece.Text;
     }
 
     public bool TryPlacePiece(BlastPiece piece, int row, int column)
     {
         if (IsBusy || IsGameOver || !IsPlaying) return false;
+        var wave = engine.Waves;
         var result = engine.Place(piece, row, column);
         if (!result.Success)
         {
@@ -365,7 +381,6 @@ public partial class MainViewModel : ObservableObject
         Combo = engine.Streak;
         MatchedPairs = engine.MatchedPairs;
         MatchFeedback = result.Headline;
-        StatusMessage = Describe(result);
 
         if (Score > BestScore)
         {
@@ -373,10 +388,20 @@ public partial class MainViewModel : ObservableObject
             Preferences.Default.Set(BestScoreKey(), BestScore);
         }
 
-        if(result.Placed is { } placed && (result.WrongMatch || result.LinkedPieces.Count>0))
+        if (!announcedHighScore && startingBestScore > 0 && Score > startingBestScore)
         {
-            var b=engine.Blocks[placed.PairIndex];
-            StudyProgress.Attempt(activeQuizId,quiz.Title,"BlockBlast",b.Term,b.Definition,!result.WrongMatch, given: result.WrongMatch?"Placed next to an incorrect question":"Matched");
+            result.IsNewHighScore = true;
+            announcedHighScore = true;
+        }
+
+        StatusMessage = Describe(result);
+
+        if (result.InteractionQuestion is { } question && result.InteractionAnswer is { } answer)
+        {
+            var b = engine.Blocks[question.PairIndex];
+            matchHistory.Add((b.Term, b.Definition, answer.Text, !result.WrongMatch, wave));
+            StudyProgress.Attempt(activeQuizId, quiz.Title, "BlockBlast", b.Term, b.Definition,
+                !result.WrongMatch, given: answer.Text);
         }
         if(!result.GameOver) { if(result.WrongMatch) StudyFeedback.Play("wrong"); else if(result.ClearedRows.Count+result.ClearedColumns.Count>0) StudyFeedback.Play("clear"); else if(result.LinkedPieces.Count>0) StudyFeedback.Play("correct"); }
         if (result.GameOver)
@@ -393,16 +418,16 @@ public partial class MainViewModel : ObservableObject
     {
         var parts = new List<string>();
 
-        if (result.Placed is { } placed)
+        if (result.InteractionQuestion is { } question && result.InteractionAnswer is not null)
         {
-            var block = engine.Blocks[placed.PairIndex];
+            var block = engine.Blocks[question.PairIndex];
             if (result.LinkedPieces.Count > 0)
             {
                 parts.Add($"Correct: {block.Term} — {block.Definition}");
             }
             else if (result.WrongMatch)
             {
-                parts.Add($"Incorrect. That answer belongs to “{block.Term}”. It turned into junk. −1 heart ({Hearts} left).");
+                parts.Add($"Incorrect. {block.Term} → {block.Definition}. One heart lost ({Hearts} left)." + (result.GameOver ? "" : " Retry queued."));
             }
         }
 
@@ -412,10 +437,11 @@ public partial class MainViewModel : ObservableObject
             parts.Add(lines == 1 ? "Line blasted!" : $"{lines} lines blasted!");
         }
 
-        if (result.PerfectClear)
+        if (result.PerfectClear && !result.WrongMatch)
         {
             parts.Add("PERFECT CLEAR!");
         }
+        if (result.IsNewHighScore) parts.Add("New personal best!");
 
         if (result.Streak >= 2 && !result.WrongMatch)
         {

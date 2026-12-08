@@ -13,10 +13,15 @@ public partial class GameModeSelectionPage : ContentPage
         BindingContext = viewModel;
     }
 
-    protected override void OnAppearing()
+    protected override async void OnAppearing()
     {
         base.OnAppearing();
         // Shell keeps this page alive, so refresh the greeting every time it's shown.
         viewModel.Refresh();
+        if(SnapBlast.Services.QuizTransfer.HasPending && SnapBlast.Services.StudyProfile.IsActive)
+        {
+            try { await Shell.Current.GoToAsync("quizlibrary?mode=General"); }
+            catch(Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
+        }
     }
 }

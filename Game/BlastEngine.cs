@@ -8,11 +8,13 @@ namespace SnapBlast.Game;
 /// Rules:
 ///  1. Every wave gives 3 pieces: a question, its answer, and a decoy with the SAME SHAPE as one of them
 ///     (a wrong answer for the question, or a wrong question for the answer).
-///  2. Place a question first. Then drop its answer so it touches ONLY that question: both vanish (a match).
-///  3. An answer that touches any other question is a wrong match: it turns into grey junk, costs points, and consumes one heart.
+///  2. Place either kind first. An edge-adjacent correct counterpart wins over unrelated contacts.
+///     Clear one pair per placement; prefer the largest shared edge, then the top-left counterpart.
+///  3. If only incorrect opposite-kind contacts exist, the new piece becomes junk and costs one heart.
 ///  4. Fill a whole row or column to blast it. Every piece touching that line is removed completely,
 ///     so no half pieces are ever left behind.
-///  5. The quiz cycles forever. The game ends when hearts reach zero or none of the pieces in the tray fit on the board.
+///  5. Missed questions take priority on tray refreshes until matched correctly.
+///  6. The quiz cycles forever. The game ends when hearts reach zero or none of the pieces in the tray fit on the board.
 /// </summary>
 public sealed class BlastEngine
 {
@@ -31,6 +33,9 @@ public sealed class BlastEngine
     private readonly BlastPiece?[] tray = new BlastPiece?[TraySize];
     private readonly Queue<int> deck = new();
     private readonly HashSet<int> missedPairs = [];
+    private readonly Queue<int> retryQueue = new();
+    private int? offeredRetry;
+    public int PendingRetries => retryQueue.Count + (offeredRetry.HasValue ? 1 : 0);
     private IReadOnlyList<GameBlock> blocks = [];
     private int nextPieceId;
 
@@ -72,6 +77,8 @@ public sealed class BlastEngine
         boardPieces.Clear();
         deck.Clear();
         missedPairs.Clear();
+        retryQueue.Clear();
+        offeredRetry = null;
 
         Score = 0;
         Streak = 0;
@@ -139,6 +146,16 @@ public sealed class BlastEngine
         return touched;
     }
 
+    /// <summary>Active opposite-kind neighbors that could interact, without exposing correctness.</summary>
+    public List<BlastPiece> GetInteractionCandidates(BlastPiece piece, int row, int column) =>
+        GetTouchedPieces(piece, row, column)
+            .Where(neighbor => !neighbor.IsJunk && neighbor.Kind != piece.Kind)
+            .ToList();
+
+    private int SharedEdgeCount(BlastPiece piece, BlastPiece neighbor) =>
+        piece.Cells.Sum(cell => Directions.Count(direction =>
+            ReferenceEquals(GetPieceAt(cell.Row + direction.Row, cell.Column + direction.Column), neighbor)));
+
     /// <summary>Rows and columns that would be complete if the piece sat at (row, column).</summary>
     public (List<int> Rows, List<int> Columns) PreviewLines(BlastPiece piece, int row, int column)
     {
@@ -176,34 +193,37 @@ public sealed class BlastEngine
         var result = new BlastPlaceResult { Success = true, Placed = piece };
         var removed = new List<BlastPiece>();
 
-        // 1. Answer check. Only placing an ANSWER can match or fail, so question-last tricks don't work.
-        var linkedQuestions = new List<BlastPiece>();
-        var wrong = false;
-        if (piece.Kind == BlastKind.Answer)
+        // 1. Both placement orders work. A correct neighbor always takes priority.
+        //    Count shared cell edges, not bounding-box contact. Only one pair can resolve per move.
+        var candidates = GetInteractionCandidates(piece, row, column)
+            .OrderByDescending(neighbor => SharedEdgeCount(piece, neighbor))
+            .ThenBy(neighbor => neighbor.Row)
+            .ThenBy(neighbor => neighbor.Column)
+            .ThenBy(neighbor => neighbor.Id, StringComparer.Ordinal)
+            .ToList();
+        var match = candidates.FirstOrDefault(neighbor => neighbor.PairIndex == piece.PairIndex);
+        var wrong = match is null && candidates.Count > 0;
+        var counterpart = match ?? candidates.FirstOrDefault();
+        if (counterpart is not null)
         {
-            var touchedQuestions = GetTouchedPieces(piece, row, column)
-                .Where(neighbor => neighbor.IsQuestion && !neighbor.IsJunk)
-                .ToList();
-
-            if (touchedQuestions.Count > 0)
-            {
-                if (touchedQuestions.All(question => question.PairIndex == piece.PairIndex))
-                {
-                    linkedQuestions.AddRange(touchedQuestions);
-                }
-                else
-                {
-                    wrong = true;
-                }
-            }
+            result.InteractionQuestion = piece.IsQuestion ? piece : counterpart;
+            result.InteractionAnswer = piece.IsQuestion ? counterpart : piece;
         }
 
-        if (linkedQuestions.Count > 0)
+        if (match is not null)
         {
             removed.Add(piece);
-            removed.AddRange(linkedQuestions);
+            removed.Add(match);
             result.LinkedPieces.AddRange(removed);
             MatchedPairs++;
+            // A correct match made before or during a scheduled retry satisfies it.
+            if (offeredRetry == piece.PairIndex) offeredRetry = null;
+            if (retryQueue.Contains(piece.PairIndex))
+            {
+                var remaining = retryQueue.Where(index => index != piece.PairIndex).ToArray();
+                retryQueue.Clear();
+                foreach (var index in remaining) retryQueue.Enqueue(index);
+            }
         }
         else if (wrong)
         {
@@ -211,7 +231,9 @@ public sealed class BlastEngine
             result.WrongMatch = true;
             WrongMatches++;
             Hearts = Math.Max(0, Hearts - 1);
-            missedPairs.Add(piece.PairIndex);
+            var missed = result.InteractionQuestion!.PairIndex;
+            missedPairs.Add(missed);
+            if (offeredRetry != missed && !retryQueue.Contains(missed)) retryQueue.Enqueue(missed);
         }
 
         // 2. Lines. Checked with the new piece on the board and before anything is removed,
@@ -267,9 +289,9 @@ public sealed class BlastEngine
         LinesCleared += lineCount;
 
         // 3. Scoring.
-        var cleared = linkedQuestions.Count > 0 || lineCount > 0;
-        Streak = cleared ? Streak + 1 : 0;
-        var multiplier = cleared ? Math.Min(4.0, 1.0 + 0.5 * (Streak - 1)) : 1.0;
+        var cleared = match is not null || lineCount > 0;
+        Streak = cleared && !wrong ? Streak + 1 : 0;
+        var multiplier = cleared && !wrong ? Math.Min(4.0, 1.0 + 0.5 * (Streak - 1)) : 1.0;
 
         var points = piece.Shape.Count; // 1 point per cell placed
         if (cleared)
@@ -277,7 +299,7 @@ public sealed class BlastEngine
             var linkedCells = result.LinkedPieces.Sum(linked => linked.Shape.Count);
             var blastedCells = result.BlastedPieces.Sum(blasted => blasted.Shape.Count);
             var clearPoints = 0;
-            if (linkedQuestions.Count > 0)
+            if (match is not null)
             {
                 clearPoints += 60 + 5 * linkedCells;
             }
@@ -310,7 +332,7 @@ public sealed class BlastEngine
         result.Score = Score;
         result.Streak = Streak;
         result.Multiplier = multiplier;
-        result.Headline = BuildHeadline(linkedQuestions.Count > 0, lineCount, wrong, result.PerfectClear);
+        result.Headline = BuildHeadline(match is not null, lineCount, wrong, result.PerfectClear);
 
         // 4. New pieces once the tray is empty, then check whether anything still fits.
         if (Hearts > 0 && tray.All(trayPiece => trayPiece is null))
@@ -326,6 +348,11 @@ public sealed class BlastEngine
 
     private static string BuildHeadline(bool linked, int lineCount, bool wrong, bool perfect)
     {
+        if (wrong)
+        {
+            return "WRONG MATCH";
+        }
+
         if (perfect)
         {
             return "PERFECT CLEAR!";
@@ -346,7 +373,7 @@ public sealed class BlastEngine
             return lineCount == 1 ? "LINE BLAST!" : $"{lineCount}× BLAST!";
         }
 
-        return wrong ? "WRONG MATCH" : string.Empty;
+        return string.Empty;
     }
 
     private void CheckGameOver() =>
@@ -356,7 +383,12 @@ public sealed class BlastEngine
 
     private void GenerateWave()
     {
-        var pair = DrawPair();
+        // Missed pairs bypass the normal deck and its active-board exclusion.
+        // Both pieces are generated even when a counterpart is already on the board.
+        // An unanswered retry goes to the back of the queue so other mistakes are not starved.
+        if (offeredRetry is int unresolved && !retryQueue.Contains(unresolved)) retryQueue.Enqueue(unresolved);
+        offeredRetry = retryQueue.Count > 0 ? retryQueue.Dequeue() : null;
+        var pair = offeredRetry ?? DrawPair();
         var decoyIsAnswer = random.NextDouble() < 0.6;
         var decoyPair = PickDecoyPair(pair, decoyIsAnswer);
 

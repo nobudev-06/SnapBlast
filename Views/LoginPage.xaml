@@ -37,27 +37,14 @@
             <Border Padding="20" StrokeShape="RoundRectangle 16" BackgroundColor="{AppThemeBinding Light=#D5EDE1, Dark=#284B40}" Stroke="Transparent">
                 <VerticalStackLayout Spacing="14">
 
-                    <!-- Sign in / Register toggle. Colors flip with a DataTrigger on IsRegisterMode. -->
+                    <!-- Sign in / Register toggle: active button gets the yellow MacaronButter highlight. -->
                     <HorizontalStackLayout HorizontalOptions="Center" Spacing="10">
                         <Button ImageSource="mi_login_white.png" Text="Sign in"
-                                Command="{Binding SwitchToLoginCommand}"
-                                BackgroundColor="{StaticResource Primary}"
-                                TextColor="White"
-                                FontAttributes="Bold"
-                                CornerRadius="20">
-                            <Button.Triggers>
-                                <DataTrigger TargetType="Button" Binding="{Binding IsRegisterMode}" Value="True">
-                                    <Setter Property="BackgroundColor" Value="{StaticResource MacaronButter}" />
-                                    <Setter Property="TextColor" Value="{StaticResource MacaronInk}" />
-                                </DataTrigger>
-                            </Button.Triggers>
-                        </Button>
-                        <Button ImageSource="{AppThemeBinding Light=mi_person.png, Dark=mi_person_white.png}" Text="Register"
-                                Command="{Binding SwitchToRegisterCommand}"
-                                BackgroundColor="{AppThemeBinding Light=#F9E9C6, Dark=#554329}"
-                                TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}"
-                                FontAttributes="Bold"
-                                CornerRadius="20">
+                    Command="{Binding SwitchToLoginCommand}"
+                    BackgroundColor="{StaticResource MacaronButter}"
+                    TextColor="{StaticResource MacaronInk}"
+                    FontAttributes="Bold"
+                    CornerRadius="20">
                             <Button.Triggers>
                                 <DataTrigger TargetType="Button" Binding="{Binding IsRegisterMode}" Value="True">
                                     <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
@@ -66,7 +53,21 @@
                             </Button.Triggers>
                         </Button>
 
-                        
+                        <Button ImageSource="{AppThemeBinding Light=mi_person.png, Dark=mi_person_white.png}" Text="Register"
+                    Command="{Binding SwitchToRegisterCommand}"
+                    BackgroundColor="{StaticResource Primary}"
+                    TextColor="White"
+                    FontAttributes="Bold"
+                    CornerRadius="20">
+                            <Button.Triggers>
+                                <DataTrigger TargetType="Button" Binding="{Binding IsRegisterMode}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{StaticResource MacaronButter}" />
+                                    <Setter Property="TextColor" Value="{StaticResource MacaronInk}" />
+                                </DataTrigger>
+                            </Button.Triggers>
+                        </Button>
+
+
                     </HorizontalStackLayout>
                     <Button ImageSource="mi_offline_white.png" Text="Continue offline"
                             Command="{Binding ContinueOfflineCommand}"
@@ -114,7 +115,7 @@
                 </VerticalStackLayout>
             </Border>
 
-            <Label Text="Create a free account or sign in to start creating and playing quizzes."
+            <Label Text="Create a free account or sign in to use AI features."
                    FontSize="12"
                    TextColor="{AppThemeBinding Light=#6B7280, Dark=#D4C9E4}"
                    LineBreakMode="WordWrap"

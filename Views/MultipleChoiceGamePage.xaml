@@ -25,7 +25,7 @@
                 <VerticalStackLayout IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}" Spacing="4">
                             <Label Text="AI provider" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" />
                             <Picker ItemsSource="{Binding AiProviders}" SelectedItem="{Binding SelectedAiProvider, Mode=TwoWay}" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" />
-                            <Label Text="Gemini: full PDFs and photos. Groq: photos and short text PDFs." FontSize="11" TextColor="{AppThemeBinding Light=#4B5563, Dark=#D4C9E4}" LineBreakMode="WordWrap" />
+                            <Label Text="Gemini: PDFs and photos. Groq / OpenRouter: readable PDFs and supported photos." FontSize="11" TextColor="{AppThemeBinding Light=#4B5563, Dark=#D4C9E4}" LineBreakMode="WordWrap" />
                         </VerticalStackLayout>
                 <FlexLayout Wrap="Wrap">
                     <Button ImageSource="mi_add_white.png" Text="Create quiz"

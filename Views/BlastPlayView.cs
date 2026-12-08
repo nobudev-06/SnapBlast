@@ -246,7 +246,7 @@ public sealed class BlastPlayView : GraphicsView
                 ghostValid = Engine.CanPlace(dragging, ghostRow, ghostColumn);
                 if (ghostValid)
                 {
-                    ghostTouched.AddRange(Engine.GetTouchedPieces(dragging, ghostRow, ghostColumn));
+                    ghostTouched.AddRange(Engine.GetInteractionCandidates(dragging, ghostRow, ghostColumn));
                 }
             }
         }
@@ -327,6 +327,17 @@ public sealed class BlastPlayView : GraphicsView
             });
         }
 
+        if (result.WrongMatch)
+        {
+            popups.Add(new Popup { Text = "ONE HEART LOST", X = centerX, Y = centerY + 42f,
+                Duration = 1.2f, Size = 20f, Color = Danger });
+        }
+        if (result.IsNewHighScore && !result.GameOver)
+        {
+            popups.Add(new Popup { Text = "NEW BEST!", X = centerX, Y = board.Top + 22f,
+                Duration = 1.6f, Size = 23f, Color = Gold });
+        }
+
         if (result.PointsGained != 0)
         {
             popups.Add(new Popup
@@ -340,26 +351,22 @@ public sealed class BlastPlayView : GraphicsView
             });
         }
 
-        if (result.PerfectClear)
+        if (result.PerfectClear && !result.WrongMatch)
         {
             SpawnConfetti(board);
             Shake(10f, 0.5f);
-            TryHaptic(HapticFeedbackType.LongPress);
         }
         else if (result.WrongMatch)
         {
             Shake(9f, 0.35f);
-            TryHaptic(HapticFeedbackType.LongPress);
         }
         else if (lineCount > 0)
         {
             Shake(3f + 3f * lineCount, 0.25f + 0.06f * lineCount);
-            TryHaptic(lineCount > 1 ? HapticFeedbackType.LongPress : HapticFeedbackType.Click);
         }
         else if (result.LinkedPieces.Count > 0)
         {
             Shake(3f, 0.2f);
-            TryHaptic(HapticFeedbackType.Click);
         }
 
         EnsureTimer();
@@ -429,18 +436,6 @@ public sealed class BlastPlayView : GraphicsView
             shakePower = power;
             shakeLeft = duration;
             shakeTotal = duration;
-        }
-    }
-
-    private static void TryHaptic(HapticFeedbackType type)
-    {
-        try
-        {
-            HapticFeedback.Default.Perform(type);
-        }
-        catch (Exception)
-        {
-            // Not supported on this device (for example Windows). Ignore.
         }
     }
 
@@ -785,7 +780,20 @@ public sealed class BlastPlayView : GraphicsView
         {
             foreach (var flash in owner.pieceFlashes)
             {
-                var alpha = 0.7f * (1f - flash.Age / flash.Duration);
+                var remaining = Math.Clamp(1f - flash.Age / flash.Duration, 0f, 1f);
+                var alpha = 0.7f * remaining;
+                if (flash.Piece.IsJunk && flash.Piece.IsPlaced)
+                {
+                    // Fade the original hue into the grey board piece, then finish with a red flash.
+                    var original = flash.Piece.IsQuestion
+                        ? QuestionFills[flash.Piece.Shade % QuestionFills.Length]
+                        : AnswerFills[flash.Piece.Shade % AnswerFills.Length];
+                    var x = board.Left + flash.Piece.Column * cell;
+                    var y = board.Top + flash.Piece.Row * cell;
+                    canvas.Alpha = remaining * 0.85f;
+                    DrawEdges(canvas, flash.Piece, x, y, cell, original, 4f);
+                    canvas.Alpha = 1f;
+                }
                 canvas.FillColor = flash.Color.WithAlpha(alpha);
                 foreach (var gridCell in flash.Piece.Cells)
                 {
@@ -874,7 +882,7 @@ public sealed class BlastPlayView : GraphicsView
                     canvas.FillRoundedRectangle(board.Left + column * cell, board.Top, cell, board.Height, 6f);
                 }
 
-                // Outline everything the piece would touch. It shows contact, not whether it is the right match.
+                // Outline only active opposite-kind neighbors. Every candidate looks identical; never reveal correctness.
                 foreach (var touched in owner.ghostTouched)
                 {
                     DrawEdges(canvas, touched, board.Left + touched.Column * cell, board.Top + touched.Row * cell, cell, Color.FromArgb("#FF9F1C"), 4f);
@@ -892,7 +900,7 @@ public sealed class BlastPlayView : GraphicsView
             canvas.FontColor = Color.FromArgb("#554A5B");
             canvas.FontSize = 12f;
             canvas.DrawString(
-                "Drag a piece onto the board. Tap a piece to read it in full.",
+                "Drag to match. Orange outlines show contact, not correctness.",
                 8f,
                 board.Bottom + 8f,
                 (float)owner.Width - 16f,

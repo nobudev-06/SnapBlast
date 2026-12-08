@@ -12,7 +12,7 @@
         <VerticalStackLayout Padding="20,26" Spacing="14">
             <Label Text="SNAP BLAST" FontSize="28" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#7654B8, Dark=#BCA4F4}" />
             <Label Text="Choose how to start" FontSize="21" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
-            <Label Text="Match question and answer blocks. Wrong matches cost a heart. Three hearts or no room ends the game." TextColor="{AppThemeBinding Light=#625772, Dark=#D4C9E4}" />
+            <Label Text="Match question and answer blocks in either order. Correct pairs take priority. Wrong matches cost a heart and queue the missed pair for a later tray. No hearts or no room ends the game." TextColor="{AppThemeBinding Light=#625772, Dark=#D4C9E4}" />
             <Button ImageSource="mi_library_white.png" Text="My saved quizzes" Command="{Binding OpenMyQuizzesCommand}" IsEnabled="{Binding IsNotBusy}" BackgroundColor="#7654B8" TextColor="White" CornerRadius="14" />
             <Button ImageSource="mi_add_white.png" Text="Create a new quiz" Command="{Binding CreateQuizCommand}" IsEnabled="{Binding IsNotBusy}" />
             <VerticalStackLayout IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}" Spacing="8">
@@ -43,12 +43,7 @@
                     <Label Text="{Binding BestScore}" FontSize="18" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#245B42, Dark=#C6F1D8}" />
                 </VerticalStackLayout>
             </Border>
-            <Border Grid.Column="2" Padding="8,4" StrokeShape="RoundRectangle 10" BackgroundColor="{AppThemeBinding Light=#F9E9C6, Dark=#554329}" Stroke="Transparent">
-                <VerticalStackLayout Spacing="0">
-                    <Label Text="STREAK" FontSize="9" TextColor="{AppThemeBinding Light=#815B00, Dark=#FFE7A8}" />
-                    <Label Text="{Binding Combo}" FontSize="18" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#815B00, Dark=#FFE7A8}" />
-                </VerticalStackLayout>
-            </Border>
+            <Button Grid.Column="2" Text="History" Command="{Binding ViewMatchHistoryCommand}" FontSize="12" Padding="4,0" HeightRequest="40" BackgroundColor="{AppThemeBinding Light=#F9E9C6, Dark=#554329}" TextColor="{AppThemeBinding Light=#815B00, Dark=#FFE7A8}" />
             <Button ImageSource="{AppThemeBinding Light=mi_settings.png, Dark=mi_settings_white.png}" Grid.Column="3" Text="" SemanticProperties.Description="Tools" Command="{Binding ToggleToolsCommand}"
                     FontSize="12" Padding="10,0" HeightRequest="40"
                     BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}" TextColor="{AppThemeBinding Light=#30283E, Dark=#F3ECFF}" />
@@ -62,7 +57,7 @@
             <VerticalStackLayout Spacing="2">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <Label Text="{Binding FocusTitle}" FontSize="10" CharacterSpacing="2" TextColor="{StaticResource Primary}" VerticalOptions="Center" />
-                    <HorizontalStackLayout Grid.Column="1" Spacing="4" SemanticProperties.Description="{Binding HeartsText}"><Image Source="{Binding HeartOne}" WidthRequest="22" HeightRequest="22" /><Image Source="{Binding HeartTwo}" WidthRequest="22" HeightRequest="22" /><Image Source="{Binding HeartThree}" WidthRequest="22" HeightRequest="22" /></HorizontalStackLayout>
+                    <HorizontalStackLayout Grid.Column="1" Spacing="4" SemanticProperties.Description="{Binding HeartsText}"><Image x:Name="HeartOneIcon" Source="{Binding HeartOne}" WidthRequest="22" HeightRequest="22" /><Image x:Name="HeartTwoIcon" Source="{Binding HeartTwo}" WidthRequest="22" HeightRequest="22" /><Image x:Name="HeartThreeIcon" Source="{Binding HeartThree}" WidthRequest="22" HeightRequest="22" /></HorizontalStackLayout>
                 </Grid>
                 <Label Text="{Binding FocusText}" FontSize="16" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}"
                        LineBreakMode="WordWrap" MaxLines="3" />
@@ -108,7 +103,7 @@
                         <VerticalStackLayout IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}" Spacing="4">
                             <Label Text="AI provider" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" />
                             <Picker ItemsSource="{Binding AiProviders}" SelectedItem="{Binding SelectedAiProvider, Mode=TwoWay}" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" />
-                            <Label Text="Gemini: full PDFs and photos. Groq: photos and short text PDFs." FontSize="11" TextColor="{AppThemeBinding Light=#4B5563, Dark=#D4C9E4}" LineBreakMode="WordWrap" />
+                            <Label Text="Gemini: PDFs and photos. Groq / OpenRouter: readable PDFs and supported photos." FontSize="11" TextColor="{AppThemeBinding Light=#4B5563, Dark=#D4C9E4}" LineBreakMode="WordWrap" />
                         </VerticalStackLayout>
                         <Button ImageSource="{AppThemeBinding Light=mi_camera.png, Dark=mi_camera_white.png}" Text="Open camera" Command="{Binding CaptureQuizImageCommand}"
                                 IsVisible="{Binding IsOnline}" IsEnabled="{Binding IsNotBusy}"
@@ -119,7 +114,7 @@
 
                         <Label Text="HOW TO PLAY" FontAttributes="Bold" FontSize="12" TextColor="{AppThemeBinding Light=#172033, Dark=#F3ECFF}" Margin="0,6,0,0" />
                         <Label FontSize="12" TextColor="{AppThemeBinding Light=#4B5563, Dark=#D4C9E4}" LineBreakMode="WordWrap"
-                               Text="1) Place a QUESTION (purple) anywhere. 2) Drop its ANSWER (green) so it touches ONLY that question and both vanish. A wrong answer turns into grey junk and costs one heart. Lose all three hearts and the game ends. 3) Fill a whole row or column to blast every piece on it. Decoy answers share the same shape, so read before you drop. Streaks multiply your points." />
+                               Text="1) Place a purple question or green answer first. 2) Touch its correct counterpart along an edge to clear both. If a correct pair is touching, it wins over unrelated contacts. Only one pair clears per move. 3) A wrong opposite-type contact turns the new piece grey and costs one heart. Same-type blocks, grey blocks and corner-only contact are safe. 4) Fill a row or column to blast it. Decoys share shapes, so read before dropping. Missed pairs are prioritized in new trays until matched. Streaks still multiply your points." />
 
                         <!-- Review and edit quiz pairs (opens after AI generation) -->
                         <Border IsVisible="{Binding IsEditorVisible}" Padding="12" StrokeShape="RoundRectangle 14" BackgroundColor="{AppThemeBinding Light=#E9DFF7, Dark=#403353}">

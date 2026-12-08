@@ -3,7 +3,7 @@ using UglyToad.PdfPig;
 using UglyToad.PdfPig.Writer;
 namespace SnapBlast.Api.Services;
 
-public sealed class QuizProviderRouter(GeminiQuizService gemini, GroqQuizService groq)
+public sealed class QuizProviderRouter(GeminiQuizService gemini, GroqQuizService groq, OpenRouterQuizService openRouter)
 {
     public Task<GeneratedQuizPayload> GenerateAsync(Stream document,string contentType,string? requestedTitle,string provider,CancellationToken cancellationToken) => Generate(document,contentType,requestedTitle,provider,false,cancellationToken);
     public Task<GeneratedQuizPayload> GenerateMultipleChoiceAsync(Stream document,string contentType,string? requestedTitle,string provider,CancellationToken cancellationToken) => Generate(document,contentType,requestedTitle,provider,true,cancellationToken);
@@ -48,5 +48,11 @@ public sealed class QuizProviderRouter(GeminiQuizService gemini, GroqQuizService
     {
         try{return PdfDocument.Open(bytes);}catch(Exception ex){throw new InvalidOperationException("The PDF could not be opened. Check that it is not damaged or password-protected.",ex);}
     }
-    private Task<GeneratedQuizPayload> Request(Stream doc,string type,string prompt,string provider,CancellationToken ct) => provider.Equals("Groq",StringComparison.OrdinalIgnoreCase)?groq.RequestAsync(doc,type,prompt,ct):gemini.RequestAsync(doc,type,prompt,ct);
+    private Task<GeneratedQuizPayload> Request(Stream doc,string type,string prompt,string provider,CancellationToken ct) => provider.ToUpperInvariant() switch
+    {
+        "GROQ" => groq.RequestAsync(doc,type,prompt,ct),
+        "OPENROUTER" => openRouter.RequestAsync(doc,type,prompt,ct),
+        "GEMINI" => gemini.RequestAsync(doc,type,prompt,ct),
+        _ => throw new InvalidOperationException("Unknown AI provider.")
+    };
 }

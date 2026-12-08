@@ -33,7 +33,7 @@ public sealed class BlastPiece
     public int Column { get; set; } = -1;
     public bool IsPlaced { get; set; }
 
-    /// <summary>A wrongly placed answer. It stays on the board, grey, until a line clears it.</summary>
+    /// <summary>A wrongly placed question or answer. It stays on the board, grey, until a line clears it.</summary>
     public bool IsJunk { get; set; }
 
     public bool IsQuestion => Kind == BlastKind.Question;
@@ -110,7 +110,7 @@ public sealed class BlastPlaceResult
     public bool Success { get; init; }
     public BlastPiece? Placed { get; init; }
 
-    /// <summary>The answer and its question(s), removed because they matched.</summary>
+    /// <summary>Exactly one question and one answer, removed because they matched.</summary>
     public List<BlastPiece> LinkedPieces { get; } = [];
 
     /// <summary>Other pieces removed because they touched a completed row or column.</summary>
@@ -118,6 +118,11 @@ public sealed class BlastPlaceResult
 
     public List<int> ClearedRows { get; } = [];
     public List<int> ClearedColumns { get; } = [];
+
+    // The evaluated pair, even if one of the pieces was removed or turned into junk.
+    public BlastPiece? InteractionQuestion { get; set; }
+    public BlastPiece? InteractionAnswer { get; set; }
+    public bool IsNewHighScore { get; set; }
 
     public bool WrongMatch { get; set; }
     public bool PerfectClear { get; set; }

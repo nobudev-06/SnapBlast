@@ -9,23 +9,46 @@ public sealed class StudyLibraryPage : ContentPage, IQueryAttributable
     private readonly QuizApiClient api;
     private string mode="General",screen="library",quizId="";
     private readonly VerticalStackLayout root=StudyUi.Stack();
-    private readonly VerticalStackLayout list=new(){Spacing=10};
-    private readonly SearchBar search=new(){Placeholder="Search titles, subjects, questions or answers"};
-    private readonly Picker subject=new(){Title="Subject folder"}, sort=new(){Title="Sort by"};
+    private VerticalStackLayout list=new(){Spacing=10};
+    private SearchBar search=new(){Placeholder="Search titles, subjects, questions or answers"};
+    private Picker subject=new(){Title="Subject folder"}, sort=new(){Title="Sort by"};
     private List<SavedQuiz> all=[];
     private bool busy;
     private readonly string profile=StudyProfile.Key;
-    private readonly Label status=StudyUi.Text("");
-    private readonly ActivityIndicator spinner=new(){Color=StudyUi.C("#9576D0"),HeightRequest=34,IsVisible=false};
+    private Label status=StudyUi.Text("");
+    private ActivityIndicator spinner=new(){Color=StudyUi.C("#9576D0"),HeightRequest=34,IsVisible=false};
+    private readonly SemaphoreSlim buildGate = new(1,1);
     public StudyLibraryPage(LocalQuizStore store,QuizApiClient api)
     { this.store=store;this.api=api; StudyUi.Page(this);Content=new ScrollView{Content=root}; }
     public void ApplyQueryAttributes(IDictionary<string,object> q)
-    { mode=q.TryGetValue("mode",out var m)?m.ToString()??"General":"General"; screen=q.TryGetValue("screen",out var s)?s.ToString()??"library":"library";quizId=q.TryGetValue("id",out var i)?i.ToString()??"":""; }
-    protected override async void OnAppearing(){base.OnAppearing();try{await Build();}catch(Exception ex){await DisplayAlertAsync("Library",StudyErrors.Friendly(ex),"OK");}}
+    { if(q.Count==0)return; mode=q.TryGetValue("mode",out var m)?m.ToString()??"General":"General"; screen=q.TryGetValue("screen",out var s)?s.ToString()??"library":"library";quizId=q.TryGetValue("id",out var i)?i.ToString()??"":""; }
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        try { await Build(); if (screen == "library" && QuizTransfer.HasPending) await ImportPending(); }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); await DisplayAlertAsync("Library",StudyErrors.Friendly(ex),"OK"); }
+    }
     private static bool Eligible(SavedQuiz q,string target)=>target switch {"BlockBlast"=>q.Items.Count>=2,"MultipleChoice"=>q.Mode==QuizMode.MultipleChoice && q.Items.Count>0 && q.ToMultipleChoiceQuestions().Count==q.Items.Count,_=>q.Items.Count>0};
     private async Task Build()
     {
-        StudyProfile.Require(profile); root.Clear(); root.Add(StudyUi.Button("Back",()=>Shell.Current.GoToAsync(".."))); root.Add(StudyUi.Text(screen=="progress"?"Study progress":screen=="review"?"Mistake review":mode=="General"?"Quiz library":$"{mode} • quizzes",26,true));
+        await buildGate.WaitAsync();
+        try { await BuildCore(); } finally { buildGate.Release(); }
+    }
+    private async Task BuildCore()
+    {
+        StudyProfile.Require(profile);
+        // The filter controls live inside a nested card. Never reparent them on Back.
+        var previousSearch = search.Text;
+        var previousSort = Math.Max(0, sort.SelectedIndex);
+        var previousSubject = subject.SelectedItem as string;
+        var previousStatus = status.Text;
+        search.TextChanged -= SearchChanged; subject.SelectedIndexChanged -= FilterChanged; sort.SelectedIndexChanged -= FilterChanged;
+        root.Clear();
+        search = new SearchBar { Placeholder="Search titles, subjects, questions or answers", Text=previousSearch };
+        subject = new Picker { Title="Subject folder" }; sort = new Picker { Title="Sort by" };
+        list = new VerticalStackLayout { Spacing=10 };
+        status = StudyUi.Text(previousStatus ?? "");
+        spinner = new ActivityIndicator { Color=StudyUi.C("#9576D0"), HeightRequest=34, IsVisible=false }; root.Add(StudyUi.Button("Back",()=>Shell.Current.GoToAsync(".."))); root.Add(StudyUi.Text(screen=="progress"?"Study progress":screen=="review"?"Mistake review":mode=="General"?"Quiz library":$"{mode} • quizzes",26,true));
         if(screen=="progress" || screen=="review"){await Progress();return;}
         root.Add(StudyUi.Card(StudyUi.Text(api.IsOffline?"Offline library":"Account library",18,true),StudyUi.Text(api.IsOffline?"Stored only in the offline profile on this device. Older shared quizzes are kept here.":"Only this signed-in account’s quizzes are shown. Stored on this device.")));
         root.Add(StudyUi.Button("Create a quiz manually",CreateManual,true));
@@ -34,8 +57,8 @@ public sealed class StudyLibraryPage : ContentPage, IQueryAttributable
         spinner.IsVisible=spinner.IsRunning=true;
         try { all=(await store.GetAllAsync()).Where(q=>Eligible(q,mode)).ToList(); } finally {spinner.IsVisible=spinner.IsRunning=false;}
         search.TextChanged-=SearchChanged;subject.SelectedIndexChanged-=FilterChanged;sort.SelectedIndexChanged-=FilterChanged;
-        subject.ItemsSource=new[]{"All subjects"}.Concat(all.Select(q=>Folder(q)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x)).ToList();subject.SelectedIndex=0;
-        sort.ItemsSource=new[]{"Recently edited","Title A–Z","Most questions","Subject"};sort.SelectedIndex=0;
+        subject.ItemsSource=new[]{"All subjects"}.Concat(all.Select(q=>Folder(q)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x)).ToList();subject.SelectedIndex=previousSubject is null ? 0 : Math.Max(0,subject.Items.IndexOf(previousSubject));
+        sort.ItemsSource=new[]{"Recently edited","Title A–Z","Most questions","Subject"};sort.SelectedIndex=Math.Min(previousSort,3);
         StudyUi.Picker(subject);StudyUi.Picker(sort);search.SetAppThemeColor(SearchBar.TextColorProperty,StudyUi.C("#30283E"),Colors.White);
         search.TextChanged+=SearchChanged;subject.SelectedIndexChanged+=FilterChanged;sort.SelectedIndexChanged+=FilterChanged;
         root.Add(StudyUi.Card(StudyUi.Text("Find a quiz",17,true),search,StudyUi.Text("Subject folder",13,true),subject,StudyUi.Text("Sort by",13,true),sort));root.Add(list);RenderList();
@@ -91,9 +114,9 @@ public sealed class StudyLibraryPage : ContentPage, IQueryAttributable
     {
         if(busy)return;busy=true;root.IsEnabled=false;spinner.IsVisible=spinner.IsRunning=true;status.Text="Choose format and provider…";
         try{
-            var type=await ChooseType();if(type is null)return;
-            var provider=await DisplayActionSheetAsync("AI provider","Cancel",null,AiProviderPreference.Choices.ToArray());if(provider is null||provider=="Cancel")return;AiProviderPreference.Current=provider;
-            var file=camera?await StudyFilePicker.CaptureAsync():await StudyFilePicker.PickAsync();if(file is null)return;
+            var type=await ChooseType();if(type is null){status.Text="";return;}
+            var provider=await DisplayActionSheetAsync("AI provider","Cancel",null,AiProviderPreference.Choices.ToArray());if(provider is null||provider=="Cancel"){status.Text="";return;}AiProviderPreference.Current=provider;
+            var file=camera?await StudyFilePicker.CaptureAsync():await StudyFilePicker.PickAsync();if(file is null){status.Text="";return;}
             status.Text=$"Generating with {provider}. Long documents may take several requests…";
             using var cts=new CancellationTokenSource(TimeSpan.FromMinutes(4));
             var data=type==QuizMode.MultipleChoice?await api.GenerateMultipleChoiceAsync(file,null,cts.Token,provider):await api.GenerateQuizAsync(file,null,cts.Token,provider);
@@ -101,20 +124,48 @@ public sealed class StudyLibraryPage : ContentPage, IQueryAttributable
             var q=new SavedQuiz{Mode=type.Value,Title=data.Title,Items=data.Blocks.Select(b=>new SavedQuestion{Question=b.Term,Answer=b.Definition,WrongAnswers=type==QuizMode.MultipleChoice?b.Distractors.ToList():[]}).ToList()};
             Validate(q);var folder=await DisplayPromptAsync("Subject folder","Name this subject (optional).",initialValue:"Unsorted",maxLength:80);q.Subject=string.IsNullOrWhiteSpace(folder)?"Unsorted":folder.Trim();StudyProfile.Require(profile);await store.SaveAsync(q);status.Text=$"Saved {q.Items.Count} questions. Review the generated answers before studying.";
             await Shell.Current.GoToAsync($"quizeditor?mode={q.Mode}&id={q.Id}&target={mode}");
-        }catch(Exception ex){status.Text=StudyErrors.Friendly(ex);}finally{busy=false;root.IsEnabled=true;spinner.IsVisible=spinner.IsRunning=false;}
+        }catch(OperationCanceledException){status.Text="Generation cancelled or timed out. You can try again.";}catch(Exception ex){status.Text=StudyErrors.Friendly(ex);}finally{busy=false;root.IsEnabled=true;spinner.IsVisible=spinner.IsRunning=false;}
     }
-    private static void Validate(SavedQuiz q)
-    {
-        if(string.IsNullOrWhiteSpace(q.Title)||!Enum.IsDefined(q.Mode)||q.Items is null||q.Items.Count==0||q.Items.Count>10000||q.Items.Any(i=>i is null||string.IsNullOrWhiteSpace(i.Question)||string.IsNullOrWhiteSpace(i.Answer)||i.WrongAnswers is null))throw new InvalidOperationException("The quiz file contains incomplete or unsupported questions.");
-        if(q.Mode==QuizMode.MultipleChoice&&q.ToMultipleChoiceQuestions().Count!=q.Items.Count)throw new InvalidOperationException("Every multiple choice question needs exactly three different wrong answers.");
-    }
+    private static void Validate(SavedQuiz q) => QuizTransfer.Validate(q);
     private async Task Export(SavedQuiz q)
     {
-        var path=Path.Combine(FileSystem.CacheDirectory,$"snapblast-{Guid.NewGuid():N}.json");await File.WriteAllTextAsync(path,JsonSerializer.Serialize(q,new JsonSerializerOptions{WriteIndented=true}));await Share.Default.RequestAsync(new ShareFileRequest{Title=q.Title,File=new ShareFile(path,"application/json")});
+        var name=await DisplayPromptAsync("Export quiz","Choose a file name (the quiz title will stay the same).",initialValue:q.Title,maxLength:100);
+        if(name is null)return;
+        var path=await QuizTransfer.ExportAsync(q,name);
+        await Share.Default.RequestAsync(new ShareFileRequest{Title=q.Title,File=new ShareFile(path,"application/json")});
     }
     private async Task Import()
     {
-        if(busy)return;busy=true;try{var file=await FilePicker.Default.PickAsync(new PickOptions{PickerTitle="Choose a SnapBlast JSON quiz"});if(file is null)return;await using var input=await file.OpenReadAsync();using var buffer=new MemoryStream();var chunk=new byte[8192];int n;while((n=await input.ReadAsync(chunk))>0){if(buffer.Length+n>10*1024*1024)throw new InvalidOperationException("Quiz file is larger than 10 MB.");buffer.Write(chunk,0,n);}buffer.Position=0;var q=await JsonSerializer.DeserializeAsync<SavedQuiz>(buffer,new JsonSerializerOptions{PropertyNameCaseInsensitive=true});if(q is null)throw new InvalidOperationException("Invalid quiz file.");Validate(q);q.Id=Guid.NewGuid().ToString("N");StudyProfile.Require(profile);await store.SaveAsync(q);status.Text="Quiz imported as a new copy.";await Build();}finally{busy=false;}
+        if(busy)return;
+        busy=true;
+        try
+        {
+            if(QuizTransfer.HasPending){await ImportPending();return;}
+            var file=await FilePicker.Default.PickAsync(new PickOptions{PickerTitle="Choose a SnapBlast quiz file",FileTypes=QuizTransfer.FileTypes});
+            if(file is null)return;
+            await using var input=await file.OpenReadAsync();
+            var q=QuizTransfer.Parse(await QuizTransfer.ReadBytesAsync(input));
+            await ConfirmImport(q);
+        }
+        catch(OperationCanceledException) { }
+        catch(Exception ex){status.Text=StudyErrors.Friendly(ex);System.Diagnostics.Debug.WriteLine(ex);}
+        finally{busy=false;}
+    }
+    private async Task ImportPending()
+    {
+        var bytes=QuizTransfer.TakePending();
+        if(bytes is null)return;
+        try { await ConfirmImport(QuizTransfer.Parse(bytes)); }
+        catch(Exception ex){status.Text=StudyErrors.Friendly(ex);System.Diagnostics.Debug.WriteLine(ex);}
+    }
+    private async Task ConfirmImport(SavedQuiz q)
+    {
+        if(!await DisplayAlertAsync("Import quiz?",$"{q.Title} • {q.Items.Count} questions. Save a new copy to the current profile?","Import","Cancel"))return;
+        StudyProfile.Require(profile);
+        q.Id=Guid.NewGuid().ToString("N");
+        await store.SaveAsync(q);
+        status.Text=Eligible(q,mode)?"Quiz imported as a new copy.":"Quiz imported. Open the General library to view it; this game requires a different quiz format.";
+        await Build();
     }
     private async Task Progress()
     {

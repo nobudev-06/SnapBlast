@@ -19,9 +19,27 @@ public partial class MainPage : ContentPage
         playView.DropRejected += (_, _) => viewModel.StatusMessage = "That piece doesn't fit there. Drop it on empty squares.";
         playView.PieceInspected += piece => viewModel.FocusPiece(piece);
 
-        viewModel.MoveResolved += result => playView.PlayEffects(result);
+        viewModel.MoveResolved += result =>
+        {
+            playView.PlayEffects(result);
+            if (result.WrongMatch) AnimateLostHeart(viewModel.Hearts);
+        };
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         playView.Refresh();
+    }
+
+    private void AnimateLostHeart(int heartsRemaining)
+    {
+        var icon = heartsRemaining switch { 2 => HeartThreeIcon, 1 => HeartTwoIcon, _ => HeartOneIcon };
+        icon.AbortAnimation("HeartLoss");
+        icon.Scale = 1;
+        icon.Opacity = 1;
+        var animation = new Animation();
+        animation.Add(0, 0.35, new Animation(v => icon.Scale = v, 1, 1.35));
+        animation.Add(0.35, 1, new Animation(v => icon.Scale = v, 1.35, 1));
+        animation.Add(0, 0.35, new Animation(v => icon.Opacity = v, 1, 0.35));
+        animation.Add(0.35, 1, new Animation(v => icon.Opacity = v, 0.35, 1));
+        animation.Commit(icon, "HeartLoss", 16, 320, finished: (_, _) => { icon.Scale = 1; icon.Opacity = 1; });
     }
 
     protected override async void OnAppearing()

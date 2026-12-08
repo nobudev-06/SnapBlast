@@ -35,7 +35,8 @@ public sealed class GenerationController(QuizProviderRouter generator, IQuizRepo
         if (file.Length > settings.MaxBytes || !settings.AllowedContentTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase)) return BadRequest("The document type or size is not allowed.");
 
         if (!string.Equals(request.Provider, "Gemini", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(request.Provider, "Groq", StringComparison.OrdinalIgnoreCase)) return BadRequest("Choose Gemini or Groq.");
+            !string.Equals(request.Provider, "Groq", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(request.Provider, "OpenRouter", StringComparison.OrdinalIgnoreCase)) return BadRequest("Choose Gemini, Groq or OpenRouter.");
         GeneratedQuizPayload generated;
         try
         {

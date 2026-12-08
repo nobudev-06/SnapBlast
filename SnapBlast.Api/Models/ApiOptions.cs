@@ -18,6 +18,12 @@ public sealed class GroqOptions
     public string Model { get; init; } = "qwen/qwen3.8-27b";
 }
 
+public sealed class OpenRouterOptions
+{
+    public string ApiKey { get; init; } = string.Empty;
+    public string Model { get; init; } = "openrouter/free";
+}
+
 public sealed class MongoOptions
 {
     public string ConnectionString { get; init; } = string.Empty;
