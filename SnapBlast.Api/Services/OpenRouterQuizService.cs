@@ -71,7 +71,8 @@ public sealed class OpenRouterQuizService(HttpClient httpClient, IOptions<OpenRo
             messages = new[] { new { role = "user", content } },
             response_format = new { type = "json_object" },
             temperature = 0.3,
-            max_tokens = 8192,
+            max_tokens = 16384,
+            reasoning = new { enabled = false },
             provider = new { require_parameters = true }
         }, options: JsonOptions);
         using var response = await httpClient.SendAsync(request, cancellationToken);
