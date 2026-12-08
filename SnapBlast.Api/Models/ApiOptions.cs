@@ -9,7 +9,7 @@ public sealed class VisionOptions
 public sealed class GeminiOptions
 {
     public string ApiKey { get; init; } = string.Empty;
-    public string Model { get; init; } = "gemini-3.8-flash";
+    public string Model { get; init; } = "gemini-3.5-flash-lite";
 }
 
 public sealed class GroqOptions
